@@ -670,6 +670,21 @@
         $mtTestResults | Add-Member -MemberType NoteProperty -Name 'Packs' -Value $packs
     }
 
+    # The scores Microsoft computes for the tenant, shown beside Maester's own results. Opt-in: the helper reads
+    # only when the Microsoft Graph session holds the permission, so the property is only present then and other
+    # results are unchanged. A dry run reads nothing. Never fail the conversion over it.
+    if (-not ($RunContext -and $RunContext.DryRun)) {
+        try {
+            # Opt-in: the Microsoft scores are read only when the MicrosoftScores setting lists them.
+            $secureScore = if (@(Get-MtSetting -Name 'MicrosoftScores' | ForEach-Object { $_ }) -contains 'SecureScore') { Get-MtSecureScoreSummary }
+            if ($secureScore) {
+                $mtTestResults | Add-Member -MemberType NoteProperty -Name 'MicrosoftScores' -Value ([PSCustomObject]@{ SecureScore = $secureScore })
+            }
+        } catch {
+            Write-Verbose "Failed to read Microsoft Secure Score: $($_.Exception.Message)"
+        }
+    }
+
     # The previous run on the tenant, for a report that shows what changed. Never fail the conversion over it.
     # This runs before the run writes its own files, so the file at this run's output path, when the caller reuses
     # a name such as TestResults-latest, is the previous run and is read like any other.

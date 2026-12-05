@@ -141,8 +141,38 @@ The following global settings are available for customization:
 | `DefenderEndpointPolicyFiltering` | Which Defender for Endpoint policies the Defender checks read: `All`, `IncludeUnassigned` or `OnlyAssigned` (default) | This page |
 | `DefenderEndpointComplianceLogic` | How the Defender for Endpoint checks combine policies: `EffectivePolicy` (default), `AllPolicies` or `AnyPolicy` | This page |
 | `XspmExternalDataUris` | Override the HTTPS sources used by XSPM Advanced Hunting queries | This page |
+| `MicrosoftScores` | The scores Microsoft computes for the tenant that a run adds to its results; none by default | [Microsoft scores](#microsoft-scores) |
 
 The GitHub and Dataverse settings are listed in the [run configuration reference](./run-configuration.md#globalsettings).
+
+## Microsoft scores
+
+Maester can add the scores Microsoft computes for the tenant to the results of a run. This is off by default.
+To turn it on, list the scores in `MicrosoftScores`:
+
+```json
+{
+  "GlobalSettings": {
+    "MicrosoftScores": [ "SecureScore" ]
+  }
+}
+```
+
+| Value | Adds | Permission |
+|-------|------|------------|
+| `SecureScore` | Microsoft Secure Score: the current score, up to 90 days of history, the score per category, Microsoft's averages for comparison, and the improvement actions with Microsoft's remediation text | `SecurityEvents.Read.All` |
+
+The permission is not among the default scopes of `Connect-Maester`. Sign in to Microsoft Graph with it,
+`Connect-MgGraph -Scopes ((Get-MtGraphScope) + 'SecurityEvents.Read.All')`, or grant it to the app registration
+the run uses. When the setting lists a score and the session does not hold the permission, the run continues
+without that score.
+
+The figures are written to `MicrosoftScores` in the results file. They do not change the result of any test.
+
+The HTML report then shows a **Microsoft scores** section on the overview and a page of its own: the score against
+similar-size organizations, its trend, the score per category, the open actions by product and every open action,
+which opens the matching result when the run included the Secure Score check. A run without the setting shows none
+of this.
 
 ## How Settings Are Merged
 

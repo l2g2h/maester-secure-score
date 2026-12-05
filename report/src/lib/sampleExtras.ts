@@ -67,5 +67,49 @@ export function withSampleExtras(result: Raw, seed = 0): Raw {
         return list
       })()
     : result.Packs
-  return { ...result, AffectedObjects: result.AffectedObjects ?? objects, Previous: withHistory, ...(attachments ? { Attachments: attachments } : {}), ...(packs ? { Packs: packs } : {}) }
+  return { ...result, AffectedObjects: result.AffectedObjects ?? objects, Previous: withHistory, MicrosoftScores: result.MicrosoftScores ?? sampleMicrosoftScores(), ...(attachments ? { Attachments: attachments } : {}), ...(packs ? { Packs: packs } : {}) }
+}
+
+// Made-up Microsoft scores, so the panel has data in development. The figures are invented.
+function sampleMicrosoftScores(): Raw {
+  const action = (Id: string, Title: string, Service: string, Category: string, Score: number, MaxScore: number, UserImpact: string): Raw =>
+    ({ Id, Title, Service, Category, Score, MaxScore, Status: Score >= MaxScore ? "Completed" : Score > 0 ? "Partial" : "ToAddress", UserImpact, ImplementationCost: "Low" })
+  const Actions = [
+    action("SampleMfaAdmins", "Require multifactor authentication for administrators", "AzureAD", "Identity", 0, 10, "Low"),
+    action("SampleMfaUsers", "Require multifactor authentication for all users", "AzureAD", "Identity", 4.5, 9, "Moderate"),
+    action("SampleLegacyAuth", "Block legacy authentication", "AzureAD", "Identity", 8, 8, "Moderate"),
+    action("SampleSafeLinks", "Create Safe Links policies for email messages", "MDO", "Apps", 0, 9, "Low"),
+    action("SampleSafeAttachments", "Turn on Safe Attachments in block mode", "MDO", "Apps", 8, 8, "Low"),
+    action("SampleImpersonation", "Enable impersonated domain protection", "MDO", "Apps", 0, 8, "Low"),
+    action("SampleMailboxAudit", "Turn on mailbox auditing for all users", "EXO", "Apps", 5, 5, ""),
+    action("SampleExternalSharing", "Restrict external calendar sharing", "EXO", "Apps", 0, 5, "Moderate"),
+    action("SampleLobby", "Only invited users bypass the meeting lobby", "MS Teams", "Apps", 0, 4, "Moderate"),
+    action("SampleDlp", "Create data loss prevention policies", "MIP", "Data", 0, 5, "Moderate"),
+    action("SampleLabels", "Publish sensitivity labels", "MIP", "Data", 4, 4, "Low"),
+    action("SampleLinks", "Set link sharing to people in the organization", "SPO", "Apps", 0, 3, "Moderate"),
+  ]
+  const MaxScore = Actions.reduce((sum, a) => sum + a.MaxScore, 0)
+  const CurrentScore = Actions.reduce((sum, a) => sum + a.Score, 0)
+  const category = (name: string): Raw => {
+    const rows = Actions.filter((a) => a.Category === name)
+    const max = rows.reduce((sum, a) => sum + a.MaxScore, 0), score = rows.reduce((sum, a) => sum + a.Score, 0)
+    return { Category: name, Controls: rows.length, CurrentScore: score, MaxScore: max, Percentage: Math.round((score / max) * 1000) / 10 }
+  }
+  const end = Date.UTC(2026, 0, 15)
+  const Trend = Array.from({ length: 60 }, (_, i) => {
+    const score = Math.round((CurrentScore - (59 - i) * 0.21 + (i % 7 === 3 ? 0.5 : 0)) * 100) / 100
+    return { Date: new Date(end - (59 - i) * 86400000).toISOString(), CurrentScore: score, MaxScore, Percentage: Math.round((score / MaxScore) * 10000) / 100 }
+  })
+  return {
+    SecureScore: {
+      Status: "Available", Reason: null, CreatedAt: new Date(end).toISOString(), CurrentScore, MaxScore, Percentage: Math.round((CurrentScore / MaxScore) * 10000) / 100,
+      Comparative: [
+        { Basis: "AllTenants", AveragePercentage: 52.4, SeatSizeFrom: null, SeatSizeTo: null },
+        { Basis: "TotalSeats", AveragePercentage: 47.8, SeatSizeFrom: 101, SeatSizeTo: 250 },
+      ],
+      ComparativeCategories: [{ Basis: "TotalSeats", Category: "Identity", AverageScore: 17, MaxScore: 27 }, { Basis: "TotalSeats", Category: "Apps", AverageScore: 19, MaxScore: 42 }, { Basis: "TotalSeats", Category: "Data", AverageScore: 2, MaxScore: 9 }],
+      Categories: ["Apps", "Data", "Identity"].map(category), Trend, Actions,
+      UnscoredActions: [{ Id: "SampleDevices", Title: "Onboard devices", Service: "MDATP", Category: "Device", MaxScore: 9 }],
+    },
+  }
 }

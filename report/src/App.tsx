@@ -18,6 +18,7 @@ import PackRoute from "@/pages/report/PackRoute"
 import ZeroTrustPage from "@/pages/report/ZeroTrustPage"
 import ChangesPage from "@/pages/report/ChangesPage"
 import RunPage from "@/pages/report/RunPage"
+import MicrosoftScoresPage from "@/pages/report/MicrosoftScoresPage"
 import TenantsPage from "@/pages/report/TenantsPage"
 import AffectedObjectsPage from "@/pages/AffectedObjectsPage"
 import SystemPage from "@/pages/SystemPage"
@@ -58,6 +59,7 @@ function Page({ pathname }: { pathname: string }) {
     case "pack": return <PackRoute />
     case "zero-trust": return <ZeroTrustRedirect pathname={pathname} />
     case "changes": return <ChangesPage />
+    case "scores": return <MicrosoftScoresPage />
     case "run": case "settings": return <RunPage />
     case "system": return <div className="mt-wrap"><SystemPage /></div>
     case "config": return <div className="mt-wrap"><ConfigPage /></div>

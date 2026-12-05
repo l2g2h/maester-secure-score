@@ -151,6 +151,7 @@ Maester knows these:
 | `ParkedDomains` | array | none | Email authentication checks: domains that never send email. |
 | `DefenderEndpointPolicyFiltering` | string | `OnlyAssigned` | Defender for Endpoint checks. |
 | `DefenderEndpointComplianceLogic` | string | `EffectivePolicy` | Defender for Endpoint checks. |
+| `MicrosoftScores` | array | none | Scores Microsoft computes for the tenant that the run adds to its results. `SecureScore` adds Microsoft Secure Score. See the [overview](./overview.md#microsoft-scores). |
 | `DataverseEnvironmentUrl` | string | | Copilot Studio checks. |
 | `AzureDevOpsOrganization` | string | | Default organization for `Connect-Maester -Service AzureDevOps`. |
 | `GitHubOrganization` | string | | GitHub checks. |

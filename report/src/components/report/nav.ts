@@ -8,6 +8,7 @@
 
 import { frameworkLabel, frameworkTally, tally, type Model, type Pack, type Row } from "@/lib/model"
 import { fieldValues, slug, type NavEntry } from "@/lib/packNav"
+import { microsoftScores } from "@/lib/microsoftScores"
 import { getAttachmentPath, getReportAttachments, getTestAttachments, type ReportAttachment } from "@/lib/reportAttachments"
 import { WORKSHOP_ATTACHMENT, type Plan } from "@/lib/zeroTrust"
 import type { IconName } from "./ui"
@@ -111,6 +112,7 @@ export function buildNav(model: Model, extra: NavExtras): NavModel {
   if (!focused && model.previous && model.changes.newlyFailing.length + model.changes.fixed.length > 0) {
     summary.push({ key: "/changes", title: "Changes since last run", path: "/changes", icon: "history", count: model.changes.newlyFailing.length, bad: true })
   }
+  if (!focused && microsoftScores(model.result)) summary.push({ key: "/scores", title: "Microsoft scores", path: "/scores", icon: "report" })
   if (!focused) summary.push({ key: "/tests", title: "All tests", path: "/tests", icon: "result", count: model.rows.length })
   if (extra.affectedObjects) summary.push({ key: "/affected-objects", title: "Affected objects", path: "/affected-objects", icon: "resource" })
   home.push({ key: "summary", items: summary })

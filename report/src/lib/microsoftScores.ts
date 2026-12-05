@@ -1,0 +1,175 @@
+// The scores Microsoft computes for the tenant, read from MicrosoftScores in the result. A run holds them
+// only when it was asked to (GlobalSettings.MicrosoftScores), so most results have none and the report then
+// shows nothing about them.
+//
+// Secure Score is the one source read today. The other two are named so the panel can say that they are not
+// connected instead of leaving a gap; they get data when their sources are built.
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Raw = Record<string, any>
+
+export interface ScoreCategory {
+  name: string
+  score: number
+  max: number | null
+  percent: number | null
+  /** The average of similar-size organizations for this category, as a percentage. */
+  peer: number | null
+}
+
+export interface ScoreAction {
+  id: string
+  /** The row Maester wrote for this action, when the run included that check. */
+  rowId: string
+  title: string
+  product: string
+  status: "Completed" | "Partial" | "ToAddress"
+  score: number
+  max: number | null
+  /** The points still to gain. */
+  gap: number
+  /** The gap as a share of the tenant's maximum score, in percent. */
+  gain: number
+  userImpact: string
+}
+
+export interface TrendPoint { date: string; percent: number }
+
+export interface SecureScore {
+  status: string
+  reason: string
+  asOf: string
+  score: number
+  max: number
+  percent: number
+  similar: { percent: number; from: number | null; to: number | null } | null
+  /** The day the comparison figures are from, when that is not the day of the score. */
+  comparedAsOf: string
+  allTenants: number | null
+  categories: ScoreCategory[]
+  trend: TrendPoint[]
+  /** The change in percentage points against the day nearest to that many days back, when the run holds it. */
+  change30: number | null
+  change90: number | null
+  actions: ScoreAction[]
+  open: ScoreAction[]
+  /** The points all open actions are worth together. */
+  gap: number
+  unscored: number
+}
+
+export interface MicrosoftScores {
+  secureScore: SecureScore | null
+  /** Sources the panel names but this version does not read. */
+  placeholders: { key: string; name: string; note: string }[]
+}
+
+const SERVICE_NAME: Record<string, string> = {
+  AzureAD: "Microsoft Entra ID", AAD: "Microsoft Entra ID", MDO: "Defender for Office 365", EXO: "Exchange Online", "MS Teams": "Microsoft Teams",
+  MIP: "Microsoft Purview", SPO: "SharePoint and OneDrive", OD4B: "SharePoint and OneDrive", MDATP: "Defender for Endpoint", "Azure ATP": "Defender for Identity",
+  MCAS: "Defender for Cloud Apps", Intune: "Microsoft Intune",
+}
+
+function num(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+const round = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** digits
+const list = (value: unknown): Raw[] => (Array.isArray(value) ? value.filter((v) => v && typeof v === "object") : value && typeof value === "object" ? [value as Raw] : [])
+
+/** The product a Secure Score service belongs to, by the name a reader knows. */
+export function scoreProduct(service: unknown): string {
+  const key = String(service ?? "").trim()
+  if (!key) return "Other"
+  if (/^MDA(_|$)/.test(key)) return "Defender for Cloud Apps"
+  return SERVICE_NAME[key] || key
+}
+
+function changeSince(trend: TrendPoint[], days: number): number | null {
+  if (trend.length < 2) return null
+  const latest = trend[trend.length - 1]
+  const end = Date.parse(latest.date)
+  // The newest day that is at least that far back; a shorter history has no answer.
+  const earlier = [...trend].reverse().find((p) => (end - Date.parse(p.date)) / 86400000 >= days - 1)
+  return earlier ? round(latest.percent - earlier.percent, 2) : null
+}
+
+function readSecureScore(raw: Raw | null | undefined): SecureScore | null {
+  if (!raw || typeof raw !== "object") return null
+  const status = String(raw.Status ?? "")
+  const max = num(raw.MaxScore) ?? 0
+  const score = num(raw.CurrentScore) ?? 0
+  const percent = num(raw.Percentage) ?? (max > 0 ? round((score / max) * 100, 2) : 0)
+
+  const comparative = list(raw.Comparative)
+  const similarRaw = comparative.find((c) => c.Basis === "TotalSeats")
+  const allRaw = comparative.find((c) => c.Basis === "AllTenants")
+  const similarPercent = num(similarRaw?.AveragePercentage)
+  const peerByCategory = new Map<string, number>()
+  for (const c of list(raw.ComparativeCategories)) {
+    const m = num(c.MaxScore), a = num(c.AverageScore)
+    if (c.Basis === "TotalSeats" && m && a !== null) peerByCategory.set(String(c.Category), round((a / m) * 100))
+  }
+
+  const categories = list(raw.Categories).map((c): ScoreCategory => {
+    const cMax = num(c.MaxScore)
+    const cScore = num(c.CurrentScore) ?? 0
+    return { name: String(c.Category), score: cScore, max: cMax, percent: num(c.Percentage) ?? (cMax ? round((cScore / cMax) * 100) : null), peer: peerByCategory.get(String(c.Category)) ?? null }
+  })
+
+  const trend = list(raw.Trend)
+    .map((p) => ({ date: String(p.Date ?? ""), percent: num(p.Percentage) }))
+    .filter((p): p is TrendPoint => p.percent !== null && !Number.isNaN(Date.parse(p.date)))
+    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date))
+
+  const actions = list(raw.Actions).map((a): ScoreAction => {
+    const aMax = num(a.MaxScore)
+    const aScore = num(a.Score) ?? 0
+    const gap = aMax === null ? 0 : Math.max(0, aMax - aScore)
+    const s = String(a.Status)
+    return {
+      id: String(a.Id), rowId: `MT.1264.${a.Id}`, title: String(a.Title || a.Id), product: scoreProduct(a.Service),
+      status: s === "Completed" || s === "Partial" ? s : "ToAddress", score: aScore, max: aMax, gap: round(gap, 2), gain: max > 0 ? round((gap / max) * 100) : 0,
+      userImpact: String(a.UserImpact || ""),
+    }
+  })
+  const open = actions.filter((a) => a.status !== "Completed").sort((a, b) => b.gap - a.gap || a.title.localeCompare(b.title))
+
+  return {
+    status, reason: String(raw.Reason ?? ""), asOf: String(raw.CreatedAt ?? "").slice(0, 10), score, max, percent,
+    similar: similarPercent === null ? null : { percent: similarPercent, from: num(similarRaw?.SeatSizeFrom), to: num(similarRaw?.SeatSizeTo) },
+    comparedAsOf: String(raw.ComparativeAsOf ?? "").slice(0, 10) === String(raw.CreatedAt ?? "").slice(0, 10) ? "" : String(raw.ComparativeAsOf ?? "").slice(0, 10),
+    allTenants: num(allRaw?.AveragePercentage), categories, trend, change30: changeSince(trend, 30), change90: changeSince(trend, 90),
+    actions, open, gap: round(open.reduce((sum, a) => sum + a.gap, 0), 2), unscored: list(raw.UnscoredActions).length,
+  }
+}
+
+/** What the result holds of Microsoft's scores, or null when the run did not ask for any. */
+export function microsoftScores(result: Raw | null | undefined): MicrosoftScores | null {
+  const raw = result?.MicrosoftScores
+  if (!raw || typeof raw !== "object") return null
+  const secureScore = readSecureScore(raw.SecureScore)
+  if (!secureScore) return null
+  return {
+    secureScore,
+    placeholders: [
+      { key: "azure", name: "Azure secure score", note: "Not connected. This version of the report does not read it." },
+      { key: "devices", name: "Defender for Endpoint exposure score", note: "Not connected. This version of the report does not read it." },
+    ],
+  }
+}
+
+/** The projects the open actions fall into: one per product, largest gain first. */
+export function scoreProjects(score: SecureScore): { product: string; open: ScoreAction[]; total: number; gap: number; gain: number }[] {
+  const byProduct = new Map<string, ScoreAction[]>()
+  for (const a of score.actions) byProduct.set(a.product, [...(byProduct.get(a.product) || []), a])
+  return [...byProduct.entries()]
+    .map(([product, all]) => {
+      const open = all.filter((a) => a.status !== "Completed").sort((a, b) => b.gap - a.gap)
+      const gap = round(open.reduce((sum, a) => sum + a.gap, 0), 2)
+      return { product, open, total: all.length, gap, gain: score.max > 0 ? round((gap / score.max) * 100) : 0 }
+    })
+    .filter((p) => p.open.length > 0)
+    .sort((a, b) => b.gap - a.gap || a.product.localeCompare(b.product))
+}

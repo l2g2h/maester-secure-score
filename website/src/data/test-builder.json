@@ -18322,6 +18322,17 @@
       "connection": true
     },
     {
+      "name": "MicrosoftScores",
+      "type": "string[]",
+      "kind": null,
+      "default": [],
+      "allowedValues": [
+        "SecureScore"
+      ],
+      "description": "The scores Microsoft computes for the tenant that a run adds to its results. Empty by default: a run reads none. SecureScore adds Microsoft Secure Score and needs SecurityEvents.Read.All.",
+      "connection": true
+    },
+    {
       "name": "ParkedDomains",
       "type": "string[]",
       "kind": "Entra.Domain",
