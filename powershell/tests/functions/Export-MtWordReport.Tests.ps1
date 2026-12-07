@@ -74,6 +74,34 @@
             }
         }
 
+        # Checks of a run besides the Secure Score check, for the findings document.
+        function Get-FakeCheck {
+            param([string] $Id, [string] $Title, [string] $Suite, [string] $Severity, [string] $Result, [string] $Found = '', [object] $Package = $null, [string] $ParentId = '')
+            [pscustomobject]@{
+                Id = $Id; Title = $Title; Suite = $Suite; Severity = $Severity; Result = $Result; ParentId = $ParentId; Package = $Package
+                HelpUrl = "https://maester.dev/docs/tests/$Id"
+                ResultDetail = [pscustomobject]@{ TestResult = $Found }
+            }
+        }
+        function Get-FakeResultWithChecks {
+            $result = Get-FakeResult
+            $checks = @(
+                (Get-FakeCheck -Id 'MT.1264.AdminMFAV2' -Title 'Secure Score row' -Suite 'Maester' -Severity 'High' -Result 'Failed' -ParentId 'MT.1264'),
+                (Get-FakeCheck -Id 'MT.1001' -Title 'Device compliance policy exists' -Suite 'Maester' -Severity 'High' -Result 'Failed' -Found "No policy requires **device compliance**.`n`n| Name | State |`n|---|---|`n| Alpha | off |"),
+                (Get-FakeCheck -Id 'MT.1016' -Title 'Guests cannot enumerate <groups> & users' -Suite 'Maester' -Severity 'Critical' -Result 'Failed' -Found "See [the setting](https://entra.microsoft.com/x?tid=$script:FakeTenantId)."),
+                (Get-FakeCheck -Id 'MT.1024' -Title 'Recommendations are addressed' -Suite 'Maester' -Severity 'Low' -Result 'Investigate' -Found 'Review the open recommendations.'),
+                (Get-FakeCheck -Id 'MT.1003' -Title 'A policy covers all apps' -Suite 'Maester' -Severity 'Medium' -Result 'Passed'),
+                (Get-FakeCheck -Id 'MT.1099' -Title 'A check that did not run' -Suite 'Maester' -Severity 'Medium' -Result 'NotRun'),
+                (Get-FakeCheck -Id 'CIS.M365.1.1.3' -Title 'Between two and four global admins' -Suite 'CIS' -Severity 'High' -Result 'Failed' -Found 'Seven were found.'),
+                (Get-FakeCheck -Id 'CIS.M365.2.1.1' -Title 'Safe Links is enabled' -Suite 'CIS' -Severity 'Medium' -Result 'Skipped'),
+                (Get-FakeCheck -Id 'ORCA.100' -Title 'Bulk complaint level' -Suite 'ORCA' -Severity 'Medium' -Result 'Passed'),
+                (Get-FakeCheck -Id 'CNT.1' -Title 'Break-glass accounts are excluded' -Suite 'CNT' -Severity 'High' -Result 'Failed' -Found 'One policy does not exclude them.' -Package ([pscustomobject]@{ Id = 'contoso.baseline'; Name = 'Contoso baseline' }))
+            )
+            $result | Add-Member -NotePropertyName Tests -NotePropertyValue $checks
+            $result | Add-Member -NotePropertyName ExecutedAt -NotePropertyValue '2026-11-03T10:00:00Z'
+            $result
+        }
+
         function Get-DocxPart {
             param([string] $Path, [string] $Part)
             $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
@@ -254,35 +282,6 @@
     }
 
     Context 'Maester findings' {
-        BeforeAll {
-            function Get-FakeCheck {
-                param([string] $Id, [string] $Title, [string] $Suite, [string] $Severity, [string] $Result, [string] $Found = '', [object] $Package = $null, [string] $ParentId = '')
-                [pscustomobject]@{
-                    Id = $Id; Title = $Title; Suite = $Suite; Severity = $Severity; Result = $Result; ParentId = $ParentId; Package = $Package
-                    HelpUrl = "https://maester.dev/docs/tests/$Id"
-                    ResultDetail = [pscustomobject]@{ TestResult = $Found }
-                }
-            }
-            function Get-FakeResultWithChecks {
-                $result = Get-FakeResult
-                $checks = @(
-                    (Get-FakeCheck -Id 'MT.1264.AdminMFAV2' -Title 'Secure Score row' -Suite 'Maester' -Severity 'High' -Result 'Failed' -ParentId 'MT.1264'),
-                    (Get-FakeCheck -Id 'MT.1001' -Title 'Device compliance policy exists' -Suite 'Maester' -Severity 'High' -Result 'Failed' -Found "No policy requires **device compliance**.`n`n| Name | State |`n|---|---|`n| Alpha | off |"),
-                    (Get-FakeCheck -Id 'MT.1016' -Title 'Guests cannot enumerate <groups> & users' -Suite 'Maester' -Severity 'Critical' -Result 'Failed' -Found "See [the setting](https://entra.microsoft.com/x?tid=$script:FakeTenantId)."),
-                    (Get-FakeCheck -Id 'MT.1024' -Title 'Recommendations are addressed' -Suite 'Maester' -Severity 'Low' -Result 'Investigate' -Found 'Review the open recommendations.'),
-                    (Get-FakeCheck -Id 'MT.1003' -Title 'A policy covers all apps' -Suite 'Maester' -Severity 'Medium' -Result 'Passed'),
-                    (Get-FakeCheck -Id 'MT.1099' -Title 'A check that did not run' -Suite 'Maester' -Severity 'Medium' -Result 'NotRun'),
-                    (Get-FakeCheck -Id 'CIS.M365.1.1.3' -Title 'Between two and four global admins' -Suite 'CIS' -Severity 'High' -Result 'Failed' -Found 'Seven were found.'),
-                    (Get-FakeCheck -Id 'CIS.M365.2.1.1' -Title 'Safe Links is enabled' -Suite 'CIS' -Severity 'Medium' -Result 'Skipped'),
-                    (Get-FakeCheck -Id 'ORCA.100' -Title 'Bulk complaint level' -Suite 'ORCA' -Severity 'Medium' -Result 'Passed'),
-                    (Get-FakeCheck -Id 'CNT.1' -Title 'Break-glass accounts are excluded' -Suite 'CNT' -Severity 'High' -Result 'Failed' -Found 'One policy does not exclude them.' -Package ([pscustomobject]@{ Id = 'contoso.baseline'; Name = 'Contoso baseline' }))
-                )
-                $result | Add-Member -NotePropertyName Tests -NotePropertyValue $checks
-                $result | Add-Member -NotePropertyName ExecutedAt -NotePropertyValue '2026-11-03T10:00:00Z'
-                $result
-            }
-        }
-
         It 'adds a fourth document when the run holds checks besides the Secure Score check' {
             $files = @(Get-FakeResultWithChecks | Export-MtWordReport -OutputFolder $script:Folder)
 
