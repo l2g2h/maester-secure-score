@@ -87,11 +87,13 @@
     )
 
     # The Maester checks of an action, as one line: "MT.1001 Failed, CIS.M365.1.1.3 Passed".
+    # Read here, outside the script block, so the analyzer sees the parameter in use.
+    $checksByControl = $ControlMatch
     $checksOf = {
         param($action)
         $id = [string]$action.Id
-        if (-not $id -or -not $ControlMatch.ContainsKey($id)) { return '' }
-        (@($ControlMatch[$id]) | ForEach-Object { "$($_.Id) $($_.Result)" }) -join ', '
+        if (-not $id -or -not $checksByControl.ContainsKey($id)) { return '' }
+        (@($checksByControl[$id]) | ForEach-Object { "$($_.Id) $($_.Result)" }) -join ', '
     }
 
     $invariant = [cultureinfo]::InvariantCulture
