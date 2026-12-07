@@ -281,6 +281,21 @@ Things to know when you hand them over:
   not after `-ScoreOnly`. When it is written, the executive summary also gets a short "Maester findings" section:
   the counts per benchmark and the failed checks of the highest severity.
 
+**One finding, reported once.** A Maester check and a Secure Score action can test the same setting. A check can
+say so in its `Control` values, the place where Maester maps a check to a framework, with a value that points at
+the action's control ID. When a run holds such a check and the Secure Score:
+
+- the action's row in the technical list and in the implementation plan names the check and its result;
+- the "Maester findings" document does not list the check as a finding again; it names it in a short list at the
+  end, "Reported with a Secure Score action", and still counts it;
+- in the HTML report, the action's row on the Microsoft scores page shows the check as a small button that opens it.
+
+The Secure Score side keeps the finding because that side can run on its own (`-ScoreOnly`), and because the
+points and Microsoft's steps are there. *Not active yet: no check carries such a value. The mapping is being built
+in the Maester project (its issue `2512`). The key the code looks for is `secure-score`, set in one place for the
+documents (`Get-MtSecureScoreControlMatch`) and one for the report (`SECURE_SCORE_CONTROL_KEY`); when the
+Maester project settles on a name, those two lines change. Tested with made-up links only.*
+
 **Decisions to come back to once the documents have been used with real results:**
 
 | Decision | Chosen for now | Alternatives considered |

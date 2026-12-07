@@ -214,3 +214,30 @@ export function scoreProjects(score: SecureScore): { product: string; open: Scor
     .filter((p) => p.open.length > 0)
     .sort((a, b) => b.gap - a.gap || a.product.localeCompare(b.product))
 }
+
+/**
+ * The one place that names how a check points at the Secure Score action that scores the same setting: one of
+ * its Control values reads "<this key>:<Microsoft's control ID>". No check carries such a value until the
+ * mapping exists in Maester; until then nothing matches and the panel is unchanged.
+ */
+export const SECURE_SCORE_CONTROL_KEY = "secure-score"
+
+export interface MatchedCheck { id: string; result: string }
+
+/** Control ID to the checks of the run that test what that Secure Score action scores. */
+export function checksByControl(rows: { Id: string; Result: string; ParentId: string | null; Control: string[] }[]): Map<string, MatchedCheck[]> {
+  const prefix = `${SECURE_SCORE_CONTROL_KEY}:`
+  const out = new Map<string, MatchedCheck[]>()
+  for (const row of rows) {
+    if (row.Result === "NotRun" || row.ParentId === "MT.1264" || row.Id === "MT.1264") continue
+    for (const control of row.Control) {
+      if (!control.startsWith(prefix)) continue
+      const id = control.slice(prefix.length).trim()
+      if (!id) continue
+      const list = out.get(id) ?? []
+      list.push({ id: row.Id, result: row.Result })
+      out.set(id, list)
+    }
+  }
+  return out
+}

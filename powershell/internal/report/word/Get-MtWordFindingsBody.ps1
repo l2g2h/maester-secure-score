@@ -39,6 +39,14 @@
     .PARAMETER CoverImageWidthInches
         The width of the cover picture on the page.
 
+    .PARAMETER SecureScore
+        The Microsoft Secure Score of the run, when it holds one. Together with -ControlMatch it decides
+        which checks are reported with a Secure Score action and not listed again here.
+
+    .PARAMETER ControlMatch
+        For each Secure Score control ID, the Maester checks that test the same setting, from
+        Get-MtSecureScoreControlMatch.
+
     .EXAMPLE
         $relationships = [System.Collections.Generic.List[string]]::new()
         Get-MtWordFindingsBody -MaesterResults $results -Section Document -Relationship $relationships
@@ -65,7 +73,13 @@
 
         [object] $CoverImageSize,
 
-        [double] $CoverImageWidthInches = 6.5
+        [double] $CoverImageWidthInches = 6.5,
+
+        # The Secure Score of the run and the checks that match its actions. With both, a check that tests
+        # what a Secure Score action scores is reported once, with the action.
+        [object] $SecureScore,
+
+        [hashtable] $ControlMatch = @{}
     )
 
     $read = { param($InputObject, [string] $Name) if ($null -ne $InputObject -and $InputObject.PSObject.Properties[$Name]) { $InputObject.$Name } }
@@ -128,7 +142,22 @@
     $ran = @($rows | Where-Object { $_.Result -notin 'NotRun', '' })
     if ($ran.Count -eq 0) { return '' }
 
-    $findings = @($rows | Where-Object { $_.Result -in 'Failed', 'Investigate', 'Error' } | Sort-Object -Property Rank, Id)
+    # A check that tests what a Secure Score action of this run scores is reported with that action, in the
+    # Secure Score documents. It stays in the counts here and is named in a short list of its own, so nothing
+    # is lost and nothing is listed as a finding twice.
+    $actionOfCheck = @{}
+    if ($SecureScore -and [string](& $read $SecureScore 'Status') -eq 'Available' -and $ControlMatch.Count -gt 0) {
+        foreach ($action in @(& $read $SecureScore 'Actions')) {
+            $controlId = [string](& $read $action 'Id')
+            if (-not $controlId -or -not $ControlMatch.ContainsKey($controlId)) { continue }
+            foreach ($check in @($ControlMatch[$controlId])) { if (-not $actionOfCheck.ContainsKey($check.Id)) { $actionOfCheck[$check.Id] = $action } }
+        }
+    }
+
+    $allFindings = @($rows | Where-Object { $_.Result -in 'Failed', 'Investigate', 'Error' } | Sort-Object -Property Rank, Id)
+    $withAction = @($allFindings | Where-Object { $actionOfCheck.ContainsKey($_.Id) })
+    $findings = @($allFindings | Where-Object { -not $actionOfCheck.ContainsKey($_.Id) })
+    $overlapNote = if ($withAction.Count -eq 1) { '1 of these findings tests a setting that Microsoft Secure Score also scores. It is reported with that action in the Secure Score documents and not repeated as a finding here.' } elseif ($withAction.Count -gt 1) { "$($withAction.Count) of these findings test settings that Microsoft Secure Score also scores. They are reported with those actions in the Secure Score documents and not repeated as findings here." } else { '' }
     $count = { param($set, [string] $result) @($set | Where-Object { $_.Result -eq $result }).Count }
 
     # Benchmarks in a fixed order, then anything else by name. Only those with a check that ran.
@@ -160,6 +189,7 @@
         [void]$xml.Append((Get-MtWordParagraph -Text 'Maester findings' -Style Heading1))
         [void]$xml.Append((Get-MtWordParagraph -Text "Beside Microsoft's score, this run checked the tenant's settings against Maester's own checks and the benchmarks it carries. $headline"))
         [void]$xml.Append((Get-MtWordTable -Header 'Benchmark', 'Failed', 'Investigate', 'Passed', 'Skipped' -Row $summaryRows.ToArray() -Width 4160, 1300, 1300, 1300, 1300))
+        if ($overlapNote) { [void]$xml.Append((Get-MtWordParagraph -Text $overlapNote -Style Note)) }
         if ($top.Count -gt 0) {
             [void]$xml.Append((Get-MtWordParagraph -Text ''))
             [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text 'Failed checks of the highest severity' -Bold) -KeepNext))
@@ -195,6 +225,7 @@
     [void]$xml.Append((Get-MtWordTable -Header 'Benchmark', 'Failed', 'Investigate', 'Passed', 'Skipped' -Row $summaryRows.ToArray() -Width 6960, 1750, 1750, 1750, 1750))
     [void]$xml.Append((Get-MtWordParagraph -Text 'Failed: the setting does not meet the check. Investigate: the check found something a person has to judge. Skipped: the check could not run, usually because a service was not connected or a licence is absent. Checks that were not part of this run are not counted.' -Style Note))
     [void]$xml.Append((Get-MtWordParagraph -Text 'The Microsoft Secure Score actions are not in this document; the Secure Score documents cover them.' -Style Note))
+    if ($overlapNote) { [void]$xml.Append((Get-MtWordParagraph -Text $overlapNote -Style Note)) }
 
     if ($top.Count -gt 0) {
         [void]$xml.Append((Get-MtWordParagraph -Text 'Failed checks of the highest severity' -Style Heading1))
@@ -216,6 +247,17 @@
             $tableRows.Add(@((& $idCell $row), (& $cell $row.Title), (& $severityCell $row), (& $cell $resultLabel[$row.Result]), (& $cell $(if ($row.Found) { $row.Found } else { 'See the report for the detail.' }) -Size 18)))
         }
         [void]$xml.Append((Get-MtWordTable -Header 'ID', 'Check', 'Severity', 'Result', 'What was found' -Row $tableRows.ToArray() -Width 1900, 4200, 1400, 1300, 5160))
+    }
+
+    if ($withAction.Count -gt 0) {
+        [void]$xml.Append((Get-MtWordParagraph -Text 'Reported with a Secure Score action' -Style Heading1))
+        [void]$xml.Append((Get-MtWordParagraph -Text 'These checks did not pass and test a setting that a Microsoft Secure Score action also scores. The action, its points and Microsoft''s steps are in the Secure Score documents; the checks are named here so the list is complete.'))
+        $actionRows = [System.Collections.Generic.List[object]]::new()
+        foreach ($row in $withAction) {
+            $action = $actionOfCheck[$row.Id]
+            $actionRows.Add(@((& $idCell $row), (& $cell $row.Title), (& $cell $resultLabel[$row.Result]), (& $cell (& $display $row.Group)), (& $cell ([string](& $read $action 'Title')))))
+        }
+        [void]$xml.Append((Get-MtWordTable -Header 'ID', 'Check', 'Result', 'Benchmark', 'Secure Score action' -Row $actionRows.ToArray() -Width 1900, 4500, 1300, 2500, 3760))
     }
 
     [void]$xml.Append((Get-MtWordParagraph -Text 'About this list' -Style Heading1))

@@ -837,3 +837,9 @@ button.mt-nav { width: 100%; border: 0; background: none; font: inherit; font-si
 .mt-ms-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--mt-ink-3); }
 .mt-ms-chgs { display: flex; gap: 12px; font-size: 12.5px; font-weight: 600; }
 .mt-ms-chg.good { color: var(--mt-pass-ink); } .mt-ms-chg.bad { color: var(--mt-fail-ink); }
+
+/* Microsoft scores: a Maester check that tests what a Secure Score action scores. */
+.mt-ms-check { display: inline-block; margin: 4px 6px 0 0; padding: 1px 7px; border: 1px solid var(--mt-line, currentColor); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 11px; opacity: .85; cursor: pointer; }
+.mt-ms-check.bad { border-color: #c0392b; color: #c0392b; }
+.mt-ms-check.good { border-color: #2e8b57; color: #2e8b57; }
+.mt-ms-check:hover { opacity: 1; text-decoration: underline; }

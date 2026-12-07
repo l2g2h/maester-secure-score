@@ -377,6 +377,93 @@
         }
     }
 
+    Context 'A check that matches a Secure Score action' {
+        BeforeAll {
+            # MT.1016 (failed) and MT.1003 (passed) each name a Secure Score action of the fixture.
+            function Get-FakeResultWithLinks {
+                $result = Get-FakeResultWithChecks
+                $open = @($result.MicrosoftScores.SecureScore.Actions | Where-Object { $_.Status -ne 'Completed' })
+                foreach ($check in $result.Tests) { $check | Add-Member -NotePropertyName Control -NotePropertyValue @() }
+                ($result.Tests | Where-Object { $_.Id -eq 'MT.1016' }).Control = @("secure-score:$($open[0].Id)", 'nist-800-53-r5:AC-3')
+                ($result.Tests | Where-Object { $_.Id -eq 'MT.1003' }).Control = @("secure-score:$($open[1].Id)")
+                $result | Add-Member -NotePropertyName LinkedAction -NotePropertyValue $open[0].Title
+                $result
+            }
+        }
+
+        It 'does not list the check as a finding again and names it with its action at the end' {
+            $result = Get-FakeResultWithLinks
+            $file = $result | Export-MtWordReport -OutputFolder $script:Folder -Audience Findings
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            ([regex]::Matches($text, 'Guests cannot enumerate')).Count | Should -Be 1
+            $text.IndexOf('Guests cannot enumerate') | Should -BeGreaterThan $text.IndexOf('Reported with a Secure Score action')
+            $text | Should -Match ([regex]::Escape($result.LinkedAction))
+            $text | Should -Match '1 of these findings tests a setting that Microsoft Secure Score also scores'
+        }
+
+        It 'keeps the check in the counts' {
+            $file = Get-FakeResultWithLinks | Export-MtWordReport -OutputFolder $script:Folder -Audience Findings
+
+            Get-DocxPart -Path $file.FullName -Part 'word/document.xml' | Should -Match '4 failed, 1 to investigate, 2 passed'
+        }
+
+        It 'names the check and its result beside the action in the technical list and the implementation plan' {
+            $files = @(Get-FakeResultWithLinks | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical, Implementation)
+            $technical = Get-DocxPart -Path ($files | Where-Object Name -like '*Technical*').FullName -Part 'word/document.xml'
+            $plan = Get-DocxPart -Path ($files | Where-Object Name -like '*Implementation*').FullName -Part 'word/document.xml'
+
+            $technical | Should -Match 'Maester: MT\.1016 Failed'
+            $technical | Should -Match 'Maester: MT\.1003 Passed'
+            $plan | Should -Match '>Maester checks</w:t>'
+            $plan | Should -Match 'MT\.1016 Failed'
+        }
+
+        It 'leaves the top failed checks of the executive summary to checks without an action' {
+            $file = Get-FakeResultWithLinks | Export-MtWordReport -OutputFolder $script:Folder -Audience Executive
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Not -Match 'Guests cannot enumerate'
+            $text | Should -Match 'Microsoft Secure Score also scores'
+        }
+
+        It 'changes nothing when no check names an action' {
+            $files = @(Get-FakeResultWithChecks | Export-MtWordReport -OutputFolder $script:Folder)
+            $all = ($files | ForEach-Object { Get-DocxPart -Path $_.FullName -Part 'word/document.xml' }) -join ''
+
+            # The row label of the implementation plan, not the sentence "Maester checks the settings...".
+            $all | Should -Not -Match '>Maester checks</w:t>'
+            $all | Should -Not -Match 'Maester: '
+            $all | Should -Not -Match 'Reported with a Secure Score action'
+        }
+
+        It 'lists the check as a finding when the results hold no score to report it with' {
+            $result = Get-FakeResultWithLinks
+            $result.PSObject.Properties.Remove('MicrosoftScores')
+            $file = $result | Export-MtWordReport -OutputFolder $script:Folder -Audience Findings -WarningAction SilentlyContinue
+
+            Get-DocxPart -Path $file.FullName -Part 'word/document.xml' | Should -Not -Match 'Reported with a Secure Score action'
+        }
+
+        It 'reads the link only from a Control value with the Secure Score key, and skips checks that did not run' {
+            InModuleScope Maester {
+                $results = [pscustomobject]@{ Tests = @(
+                        [pscustomobject]@{ Id = 'MT.1'; Title = 'One'; Result = 'Failed'; ParentId = ''; Control = @('secure-score:AdminMFAV2', 'cis-m365:1.1.1') },
+                        [pscustomobject]@{ Id = 'MT.2'; Title = 'Two'; Result = 'Passed'; ParentId = ''; Control = @('secure-score:AdminMFAV2') },
+                        [pscustomobject]@{ Id = 'MT.3'; Title = 'Three'; Result = 'NotRun'; ParentId = ''; Control = @('secure-score:AdminMFAV2') },
+                        [pscustomobject]@{ Id = 'MT.4'; Title = 'Four'; Result = 'Failed'; ParentId = ''; Control = @('cisa-scuba:MS.AAD.3.1') },
+                        [pscustomobject]@{ Id = 'MT.1264.AdminMFAV2'; Title = 'Row'; Result = 'Failed'; ParentId = 'MT.1264'; Control = @('secure-score:AdminMFAV2') }
+                    ) }
+
+                $match = Get-MtSecureScoreControlMatch -MaesterResults $results
+
+                $match.Keys | Should -Be @('AdminMFAV2')
+                $match['AdminMFAV2'].Id | Should -Be @('MT.1', 'MT.2')
+                (Get-MtSecureScoreControlMatch -MaesterResults $null).Count | Should -Be 0
+            }
+        }
+    }
+
     Context 'Results without a usable score' {
         It 'says how to turn the score on when the results hold none' {
             { [pscustomobject]@{ TenantName = 'Fixture Tenant' } | Export-MtWordReport -OutputFolder $script:Folder } | Should -Throw '*MicrosoftScores*SecureScore*'
