@@ -12,6 +12,42 @@ This page is the one place that explains the fork from setup to finished documen
 - **Verified**: done and checked, and the step says how.
 - **Not yet verified**: written from the code and Maester's documentation, not yet run end to end. Expect corrections.
 
+## Commands at a glance
+
+Everything below is explained further down. `$repo` is the clone; run from a working folder for the tenant.
+
+```powershell
+$repo = "$HOME\M365Tools\repos\maester-secure-score"
+
+# Update the clone before a run.
+git -C $repo checkout main; git -C $repo pull
+
+# Secure Score only: about two minutes, one read permission, three Word documents.
+& "$repo\Invoke-SecureScoreReport.ps1" -ScoreOnly
+
+# The same for a client tenant: send no usage telemetry.
+& "$repo\Invoke-SecureScoreReport.ps1" -ScoreOnly -DisableTelemetry
+
+# Everything: all of Maester's checks plus Secure Score; adds the "Maester findings" document.
+& "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry
+
+# Also the Azure secure score and the Defender for Endpoint scores (HTML report only; not yet run against a tenant).
+& "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -IncludeAzureScore -IncludeDefenderScore
+
+# With your name, cover picture and colour, for a named client.
+& "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -BrandingFile "$HOME\M365Tools\branding\branding.json" -PreparedFor 'Fabrikam'
+
+# Troubleshooting: show every message.
+& "$repo\Invoke-SecureScoreReport.ps1" -ScoreOnly -Detailed
+
+# Write the documents again from a results file, without running anything.
+Import-Module "$repo\powershell\Maester.psd1" -Force
+Export-MtWordReport -Path .\Output\<date-time>\TestResults-<date-time>.json
+```
+
+Output lands in `.\Output\<date-time>\` under the folder you run from: Maester's HTML report (open it for the
+Microsoft scores page), the results file, and the Word documents.
+
 ## The quick way
 
 One script does steps 3 to 7 below: it checks the requirements, loads the fork, signs in, runs Maester with Secure
@@ -123,9 +159,11 @@ The rest of this page explains each step, for when you want to do them one at a 
 | Secure Score in the results | A run can add the tenant's Microsoft Secure Score to its results: the score, up to 90 days of history, the score per category, Microsoft's averages for similar organizations, and every improvement action with Microsoft's remediation text. Off by default. | Merged here |
 | One result per Secure Score action | Check MT.1264, copied unchanged from a pull request in the Maester project | Merged here |
 | Microsoft scores in the HTML report | When a run includes Secure Score, Maester's HTML report shows it: a section on the overview and a "Microsoft scores" page with the comparison to similar organizations, the trend, the score per category, the open actions by product and every open action, each opening its Maester result. The Azure secure score and the Defender for Endpoint exposure and device scores are off by default and have their own switches; a source that is off shows as "Not connected". A run without the scores shows nothing. | Pull request open |
-| `Export-MtWordReport` | Writes the Secure Score as three Word documents: an executive summary, a technical action list and an implementation plan | Pull request open |
-| Defender for Endpoint, Entra ID Protection and Intune checks | Ten checks copied from pull requests in the Maester project | Pull request open |
-| Copilot readiness pack | A separate add-on in its own repository, installed into Maester | In progress |
+| Azure secure score and Defender for Endpoint scores | Two more scores for the results and the HTML report, each off unless asked for: the Defender for Cloud secure score per subscription, and the Defender for Endpoint exposure score and device score | Merged here. Not yet run against a tenant |
+| `Export-MtWordReport` | Writes Word documents from a run: for Secure Score an executive summary, a technical action list and an implementation plan; and "Maester findings", the failed checks and the checks to investigate | Merged here |
+| `Invoke-SecureScoreReport.ps1` | One command that checks what is needed, signs in, runs Maester and writes the documents (see "The quick way") | Merged here |
+| Defender for Endpoint, Entra ID Protection and Intune checks | Ten checks copied from pull requests in the Maester project | Merged here |
+| Copilot readiness pack | A separate add-on in its own repository; see section 10 | In progress there; no release yet |
 
 
 ## 2. What you need
@@ -146,7 +184,7 @@ The rest of this page explains each step, for when you want to do them one at a 
 
 ## 3. Get the fork and load it
 
-*Not yet verified end to end.*
+*Verified on a Windows PC: cloned, loaded by path and run. The first load took over a minute there.*
 
 ```powershell
 git clone https://github.com/l2g2h/maester-secure-score
@@ -179,7 +217,13 @@ clone, and put a file named `maester-config.json` in it:
 
 Keep one working folder per tenant. The results are written beneath it, so they stay apart and out of the clone.
 
-*Verified by unit tests: without this setting a run does not read the score. Not yet verified in a real run.*
+The list takes two more values, each read only when it is there: `AzureSecureScore` (the Defender for Cloud secure
+score per subscription) and `DefenderForEndpoint` (the exposure score and the device score). Both need an Azure
+session; see "The quick way" for what they read and what they need.
+
+*Verified by unit tests: without this setting a run does not read the score. Verified in a real run through the run
+script, which adds the setting itself. Not yet verified: a run that takes the setting from this file, and the two
+other values against any tenant.*
 
 ## 5. Sign in
 
@@ -197,6 +241,10 @@ connect with it. See [Connect-Maester](./website/docs/connect-maester/readme.md)
 certificates, secrets and managed identities.
 
 If the session does not hold the permission, the run still completes. It just has no Secure Score.
+
+**For the Azure secure score and the Defender for Endpoint scores**, also connect to Azure:
+`Connect-Maester -Service Graph, Azure -IncludePreview`. Without an Azure session those two show as "Not
+connected" and everything else works.
 
 ## 6. Run Maester
 
@@ -222,8 +270,6 @@ $results.MicrosoftScores.SecureScore | Select-Object Status, CurrentScore, MaxSc
 `Status` is `Available` when it worked. Otherwise `Reason` says why.
 
 ## 7. Write the Word documents
-
-*Needs `Export-MtWordReport`, which is in an open pull request until it is merged.*
 
 ```powershell
 Export-MtWordReport -Path ./test-results/TestResults-2026-01-15-093000.json
@@ -257,7 +303,8 @@ Export-MtWordReport -Path ./results.json -BrandingFile ~/maester-branding.json -
 - With no branding at all, the cover has no picture and no "prepared by" name.
 
 *Verified: built from sample data of a real tenant, the three documents pass an Open XML schema check and render in
-LibreOffice. Not yet verified: opening them in Microsoft Word, and a run that starts from `Invoke-Maester`.*
+LibreOffice; and written at the end of a real run by the run script. Not yet verified: opening them in Microsoft
+Word.*
 
 ## 8. What each document is for
 
@@ -314,19 +361,38 @@ result with the reason, not a failure.
 
 ## 10. The Copilot readiness pack
 
-*Not available yet.*
+*In progress in its own repository; no release yet. The steps below are that project's interim way to run it.*
 
 The Microsoft 365 Copilot readiness assessment is a Maester pack in its own repository:
-<https://github.com/l2g2h/Maester-Copilot-Assessment>. A pack is an add-on that Maester loads; it is installed into
-Maester and its results land in the same results file. Once the pack has a release, that repository's README gives
-the install command. See [Maester Packs](./website/docs/packs/index.md) for how packs work.
+<https://github.com/l2g2h/Maester-Copilot-Assessment>. A pack is an add-on that Maester loads. See
+[Maester Packs](./website/docs/packs/index.md) for how packs work.
+
+Until the pack has a release, clone it next to this fork and use its own run script from a working folder for the
+tenant. It finds this fork's Maester in the sibling folder:
+
+```powershell
+git clone https://github.com/l2g2h/Maester-Copilot-Assessment "$HOME\M365Tools\repos\Maester-Copilot-Assessment"
+mkdir "$HOME\M365Tools\runs\copilot\Fabrikam" -Force
+cd "$HOME\M365Tools\runs\copilot\Fabrikam"
+& "$HOME\M365Tools\repos\Maester-Copilot-Assessment\Invoke-CopilotReadinessAssessment.ps1"
+```
+
+Its results go to `.\Output\<date-time>\` under that folder. That repository's README is the place for its
+switches, the services it can connect and the exports it reads; it changes often.
+
+Two things to know about how the pack and this fork meet today:
+
+- The pack's run script runs the pack's tests on their own. Its results are not in a Maester results file, so
+  `Export-MtWordReport` does not see them.
+- When a pack is installed into Maester and runs as part of `Invoke-Maester`, its failed checks and checks to
+  investigate appear in "Maester findings" under the pack's name. That route needs the pack's first release.
 
 ## 11. What has been verified
 
 | Item | State |
 |---|---|
 | Secure Score figures match the Defender portal | Verified against one real tenant: the scored actions add up to the score, the category percentages match, and the number of open actions matches |
-| Unit tests | Pass on Linux and Windows in this repository's checks for everything merged |
+| Unit tests | Pass on Linux, Windows and macOS in this repository's checks for everything merged |
 | Word documents | Schema-valid; render in LibreOffice. Not opened in Microsoft Word yet |
 | A full run: load the fork, `Invoke-Maester`, `Export-MtWordReport` | Verified with the run script and `-ScoreOnly` against a real test tenant on a Windows PC. A run of all of Maester's tests through the script is not done yet |
 | The script's own sign-in and module install | Not done yet; both were already in place for the verified run |
@@ -334,7 +400,7 @@ the install command. See [Maester Packs](./website/docs/packs/index.md) for how 
 | Loading the fork by path and signing in on a real PC | Done once on a test tenant, for the Copilot readiness pack |
 | Sign-in with an app registration | Not done yet |
 | The added checks from the Maester project | Not run against a tenant from this fork |
-| The Copilot readiness pack with this fork | Not done yet |
+| The Copilot readiness pack with this fork | Its own run script has run against a test tenant with this fork's Maester loaded by path. Installed into Maester and reported through `Export-MtWordReport`: not done yet |
 
 ## 12. Keeping the fork in step with Maester
 
