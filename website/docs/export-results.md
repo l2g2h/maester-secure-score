@@ -52,13 +52,14 @@ Invoke-Maester
 Export-MtWordReport -Path ./test-results/TestResults-2026-01-15-093000.json
 ```
 
-It writes one document per audience, all three unless `-Audience` names some:
+It writes one document per audience, all four unless `-Audience` names some:
 
 | Audience | Document | Holds |
 |----------|----------|-------|
 | `Executive` | Executive summary | The score, the comparison with similar organizations, the score per category, candidate projects by product area and the actions worth the most. No remediation steps and no links. |
 | `Technical` | Technical action list | Every scored action by product area, with its status, points, Microsoft's current-state text and a link to where it is changed. |
 | `Implementation` | Implementation plan | Per open action Microsoft's remediation steps and ratings, a link, and empty fields for an owner, a date and notes. |
+| `Findings` | Maester findings | Maester's own results: every failed check and every check to investigate, grouped by benchmark with the highest severity first, and the counts of the rest. Written only when the run included checks besides the Secure Score check; the executive summary then also gets a short section on them. |
 
 The name on the cover, a cover picture and the heading colour come from a branding file, from parameters, or both;
 a parameter wins over the file:

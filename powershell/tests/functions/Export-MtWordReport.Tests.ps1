@@ -253,6 +253,130 @@
         }
     }
 
+    Context 'Maester findings' {
+        BeforeAll {
+            function Get-FakeCheck {
+                param([string] $Id, [string] $Title, [string] $Suite, [string] $Severity, [string] $Result, [string] $Found = '', [object] $Package = $null, [string] $ParentId = '')
+                [pscustomobject]@{
+                    Id = $Id; Title = $Title; Suite = $Suite; Severity = $Severity; Result = $Result; ParentId = $ParentId; Package = $Package
+                    HelpUrl = "https://maester.dev/docs/tests/$Id"
+                    ResultDetail = [pscustomobject]@{ TestResult = $Found }
+                }
+            }
+            function Get-FakeResultWithChecks {
+                $result = Get-FakeResult
+                $checks = @(
+                    (Get-FakeCheck -Id 'MT.1264.AdminMFAV2' -Title 'Secure Score row' -Suite 'Maester' -Severity 'High' -Result 'Failed' -ParentId 'MT.1264'),
+                    (Get-FakeCheck -Id 'MT.1001' -Title 'Device compliance policy exists' -Suite 'Maester' -Severity 'High' -Result 'Failed' -Found "No policy requires **device compliance**.`n`n| Name | State |`n|---|---|`n| Alpha | off |"),
+                    (Get-FakeCheck -Id 'MT.1016' -Title 'Guests cannot enumerate <groups> & users' -Suite 'Maester' -Severity 'Critical' -Result 'Failed' -Found "See [the setting](https://entra.microsoft.com/x?tid=$script:FakeTenantId)."),
+                    (Get-FakeCheck -Id 'MT.1024' -Title 'Recommendations are addressed' -Suite 'Maester' -Severity 'Low' -Result 'Investigate' -Found 'Review the open recommendations.'),
+                    (Get-FakeCheck -Id 'MT.1003' -Title 'A policy covers all apps' -Suite 'Maester' -Severity 'Medium' -Result 'Passed'),
+                    (Get-FakeCheck -Id 'MT.1099' -Title 'A check that did not run' -Suite 'Maester' -Severity 'Medium' -Result 'NotRun'),
+                    (Get-FakeCheck -Id 'CIS.M365.1.1.3' -Title 'Between two and four global admins' -Suite 'CIS' -Severity 'High' -Result 'Failed' -Found 'Seven were found.'),
+                    (Get-FakeCheck -Id 'CIS.M365.2.1.1' -Title 'Safe Links is enabled' -Suite 'CIS' -Severity 'Medium' -Result 'Skipped'),
+                    (Get-FakeCheck -Id 'ORCA.100' -Title 'Bulk complaint level' -Suite 'ORCA' -Severity 'Medium' -Result 'Passed'),
+                    (Get-FakeCheck -Id 'CNT.1' -Title 'Break-glass accounts are excluded' -Suite 'CNT' -Severity 'High' -Result 'Failed' -Found 'One policy does not exclude them.' -Package ([pscustomobject]@{ Id = 'contoso.baseline'; Name = 'Contoso baseline' }))
+                )
+                $result | Add-Member -NotePropertyName Tests -NotePropertyValue $checks
+                $result | Add-Member -NotePropertyName ExecutedAt -NotePropertyValue '2026-11-03T10:00:00Z'
+                $result
+            }
+        }
+
+        It 'adds a fourth document when the run holds checks besides the Secure Score check' {
+            $files = @(Get-FakeResultWithChecks | Export-MtWordReport -OutputFolder $script:Folder)
+
+            $files.Name | Should -Be @('Secure Score - Executive summary.docx', 'Secure Score - Technical action list.docx', 'Secure Score - Implementation plan.docx', 'Maester findings.docx')
+        }
+
+        It 'writes no findings document for a run of the Secure Score check alone' {
+            $result = Get-FakeResult
+            $result | Add-Member -NotePropertyName Tests -NotePropertyValue @((Get-FakeCheck -Id 'MT.1264.AdminMFAV2' -Title 'Secure Score row' -Suite 'Maester' -Severity 'High' -Result 'Failed' -ParentId 'MT.1264'), (Get-FakeCheck -Id 'MT.1099' -Title 'Not run' -Suite 'Maester' -Severity 'Low' -Result 'NotRun'))
+
+            $files = @($result | Export-MtWordReport -OutputFolder $script:Folder)
+
+            $files.Name | Should -Not -Contain 'Maester findings.docx'
+            $files.Count | Should -Be 3
+        }
+
+        It 'lists failed checks and checks to investigate by benchmark, and only counts the rest' {
+            $file = Get-FakeResultWithChecks | Export-MtWordReport -OutputFolder $script:Folder -Audience Findings
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Match 'Device compliance policy exists'
+            $text | Should -Match 'Recommendations are addressed'
+            $text | Should -Match 'Between two and four global admins'
+            $text | Should -Match 'CIS benchmarks'
+            $text | Should -Match 'Contoso baseline'
+            $text | Should -Not -Match 'A policy covers all apps'
+            $text | Should -Not -Match 'Safe Links is enabled'
+            $text | Should -Not -Match 'A check that did not run'
+            # ORCA ran and has no finding: it is in the counts and has no section of its own.
+            ([regex]::Matches($text, 'Office 365 Recommended Configuration Analyzer')).Count | Should -Be 1
+        }
+
+        It 'leaves the Secure Score rows to the Secure Score documents' {
+            $file = Get-FakeResultWithChecks | Export-MtWordReport -OutputFolder $script:Folder -Audience Findings
+
+            Get-DocxPart -Path $file.FullName -Part 'word/document.xml' | Should -Not -Match 'Secure Score row'
+        }
+
+        It 'puts the highest severity first inside a benchmark' {
+            $file = Get-FakeResultWithChecks | Export-MtWordReport -OutputFolder $script:Folder -Audience Findings
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+            $section = $text.Substring($text.LastIndexOf('>Maester</w:t>'))
+
+            $section.IndexOf('Guests cannot enumerate') | Should -BeLessThan $section.IndexOf('Device compliance policy exists')
+            $section.IndexOf('Device compliance policy exists') | Should -BeLessThan $section.IndexOf('Recommendations are addressed')
+        }
+
+        It 'writes result text as plain text, without tables, markup or the tenant ID' {
+            $file = Get-FakeResultWithChecks | Export-MtWordReport -OutputFolder $script:Folder -Audience Findings
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+            $links = Get-DocxPart -Path $file.FullName -Part 'word/_rels/document.xml.rels'
+
+            $text | Should -Match 'No policy requires device compliance\.'
+            $text | Should -Not -Match 'Alpha'
+            $text | Should -Match 'See the setting\.'
+            $text | Should -Match 'Guests cannot enumerate &lt;groups&gt; &amp; users'
+            "$text$links" | Should -Not -Match $script:FakeTenantId
+            $links | Should -Match 'https://maester.dev/docs/tests/MT.1001'
+            { [xml]$text } | Should -Not -Throw
+        }
+
+        It 'gives the executive summary a short section with the counts and the top failed checks' {
+            $file = Get-FakeResultWithChecks | Export-MtWordReport -OutputFolder $script:Folder -Audience Executive
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Match 'Maester findings'
+            $text | Should -Match 'Guests cannot enumerate'
+            $text | Should -Match '4 failed, 1 to investigate, 2 passed'
+            $text.IndexOf('Maester findings') | Should -BeLessThan $text.IndexOf('About these numbers')
+        }
+
+        It 'leaves the executive summary as it was for a run without other checks' {
+            $file = Get-FakeResult | Export-MtWordReport -OutputFolder $script:Folder -Audience Executive
+
+            Get-DocxPart -Path $file.FullName -Part 'word/document.xml' | Should -Not -Match 'Maester findings'
+        }
+
+        It 'writes the findings alone, with a warning, when the results hold no score' {
+            $result = Get-FakeResultWithChecks
+            $result.PSObject.Properties.Remove('MicrosoftScores')
+
+            $files = @($result | Export-MtWordReport -OutputFolder $script:Folder -WarningVariable warnings -WarningAction SilentlyContinue)
+
+            $files.Name | Should -Be @('Maester findings.docx')
+            $warnings | Should -Match 'Secure Score documents are not written'
+        }
+
+        It 'writes the findings document in landscape' {
+            $file = Get-FakeResultWithChecks | Export-MtWordReport -OutputFolder $script:Folder -Audience Findings
+
+            Get-DocxPart -Path $file.FullName -Part 'word/document.xml' | Should -Match 'w:orient="landscape"'
+        }
+    }
+
     Context 'Results without a usable score' {
         It 'says how to turn the score on when the results hold none' {
             { [pscustomobject]@{ TenantName = 'Fixture Tenant' } | Export-MtWordReport -OutputFolder $script:Folder } | Should -Throw '*MicrosoftScores*SecureScore*'

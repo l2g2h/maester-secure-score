@@ -1,7 +1,7 @@
 ﻿function Export-MtWordReport {
     <#
     .SYNOPSIS
-        Writes Word reports of the Microsoft Secure Score from the results of a Maester run.
+        Writes Word reports of the Microsoft Secure Score and of Maester's findings from the results of a run.
 
     .DESCRIPTION
         Reads the Microsoft Secure Score that a Maester run added to its results and writes it as Word
@@ -15,7 +15,17 @@
         Implementation  Per open action Microsoft's remediation steps, its ratings for user impact and
                         implementation cost, a link, and empty fields for an owner, a date and notes.
 
-        Without -Audience all three are written. No installation of Word is needed.
+        Findings        Maester's own results: every failed check and every check to investigate, grouped by
+                        benchmark (Maester, CIS, CISA, EIDSCA, ORCA and so on) with the highest severity first,
+                        and the counts of the rest. The Secure Score check's rows are left out; the three
+                        documents above cover them.
+
+        Without -Audience all four are written. No installation of Word is needed.
+
+        The Findings document is written only when the run included checks other than the Secure Score
+        check. When it is, the executive summary also gets a short section with the counts per benchmark
+        and the failed checks of the highest severity. The three Secure Score documents are written only
+        when the results hold the score.
 
         The run must have included the score: add "MicrosoftScores": [ "SecureScore" ] to GlobalSettings in
         maester-config.json and sign in with SecurityEvents.Read.All before Invoke-Maester.
@@ -48,7 +58,7 @@
         folder when the results are passed as an object.
 
     .PARAMETER Audience
-        Which documents to write: Executive, Technical, Implementation. By default all three.
+        Which documents to write: Executive, Technical, Implementation, Findings. By default all four.
 
     .PARAMETER BrandingFile
         A JSON file with PreparedBy, CoverImage, CoverImageWidthInches and AccentColor.
@@ -69,8 +79,8 @@
     .EXAMPLE
         Export-MtWordReport -Path ./test-results/TestResults-2026-01-15-093000.json
 
-        Writes the executive summary, the technical action list and the implementation plan next to the
-        results file.
+        Writes the executive summary, the technical action list, the implementation plan and the Maester
+        findings next to the results file.
 
     .EXAMPLE
         Export-MtWordReport -Path ./results.json -Audience Executive -PreparedBy 'Contoso Consulting' -PreparedFor 'Fabrikam'
@@ -80,7 +90,7 @@
     .EXAMPLE
         Invoke-Maester -PassThru | Export-MtWordReport -OutputFolder ./reports -BrandingFile ~/maester-branding.json
 
-        Runs Maester and writes the three documents to ./reports with the cover picture and name from the
+        Runs Maester and writes the documents to ./reports with the cover picture and name from the
         branding file.
 
     .LINK
@@ -100,8 +110,8 @@
         [string] $OutputFolder,
 
         [Parameter()]
-        [ValidateSet('Executive', 'Technical', 'Implementation')]
-        [string[]] $Audience = @('Executive', 'Technical', 'Implementation'),
+        [ValidateSet('Executive', 'Technical', 'Implementation', 'Findings')]
+        [string[]] $Audience = @('Executive', 'Technical', 'Implementation', 'Findings'),
 
         [Parameter()]
         [string] $BrandingFile,
@@ -131,12 +141,25 @@
 
         $read = { param($InputObject, [string] $Name) if ($null -ne $InputObject -and $InputObject.PSObject.Properties[$Name]) { $InputObject.$Name } }
 
+        # The Secure Score documents need the score; the findings document needs checks that ran. A run can
+        # hold either or both, and the command fails only when it can write nothing that was asked for.
         $secureScore = & $read (& $read $MaesterResults 'MicrosoftScores') 'SecureScore'
-        if (-not $secureScore) {
-            throw 'These results hold no Microsoft Secure Score. Add "MicrosoftScores": [ "SecureScore" ] to GlobalSettings in maester-config.json, sign in with SecurityEvents.Read.All and run Invoke-Maester again.'
+        $scoreProblem = if (-not $secureScore) {
+            'These results hold no Microsoft Secure Score. Add "MicrosoftScores": [ "SecureScore" ] to GlobalSettings in maester-config.json, sign in with SecurityEvents.Read.All and run Invoke-Maester again.'
+        } elseif ([string](& $read $secureScore 'Status') -ne 'Available') {
+            "The Microsoft Secure Score could not be read in this run ($(& $read $secureScore 'Status')): $(& $read $secureScore 'Reason')"
         }
-        if ([string](& $read $secureScore 'Status') -ne 'Available') {
-            throw "The Microsoft Secure Score could not be read in this run ($(& $read $secureScore 'Status')): $(& $read $secureScore 'Reason')"
+        $scoreAudience = @($Audience | Where-Object { $_ -ne 'Findings' })
+        $findingsProbe = [System.Collections.Generic.List[string]]::new()
+        $hasFindings = [bool](Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Summary -Relationship $findingsProbe)
+        $writeFindings = ('Findings' -in $Audience) -and $hasFindings
+        if ($scoreProblem) {
+            if (-not $writeFindings) { throw $scoreProblem }
+            if ($scoreAudience.Count -gt 0) { Write-Warning "The Secure Score documents are not written. $scoreProblem" }
+            $scoreAudience = @()
+        }
+        if ('Findings' -in $Audience -and -not $hasFindings) {
+            Write-Verbose 'The Maester findings document is not written: the results hold no check that ran besides the Secure Score check.'
         }
 
         # Branding: the file first, then the parameters over it.
@@ -187,12 +210,23 @@
         }
 
         foreach ($name in $documents.Keys) {
-            if ($name -notin $Audience) { continue }
+            if ($name -notin $scoreAudience) { continue }
             $relationships = [System.Collections.Generic.List[string]]::new()
-            $body = Get-MtWordSecureScoreBody -SecureScore $secureScore -Audience $name -Relationship $relationships -PreparedBy $PreparedBy -PreparedFor $PreparedFor -CoverImageSize $imageSize -CoverImageWidthInches $imageWidth
+            # The executive summary gets a short section on Maester's findings when the run has any.
+            $extra = if ($name -eq 'Executive' -and $hasFindings) { Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Summary -Relationship $relationships } else { '' }
+            $body = Get-MtWordSecureScoreBody -SecureScore $secureScore -Audience $name -Relationship $relationships -PreparedBy $PreparedBy -PreparedFor $PreparedFor -CoverImageSize $imageSize -CoverImageWidthInches $imageWidth -ExtraSection $extra
             $target = Join-Path -Path $OutputFolder -ChildPath $documents[$name].File
             $written = Export-MtWordDocument -Path $target -Body $body -Relationship $relationships -CoverImage $imageBytes -CoverImageExtension $(if ($imageSize) { $imageSize.Extension } else { '' }) -AccentColor $AccentColor -FooterText $documents[$name].Footer -Landscape:$documents[$name].Landscape
             Write-Verbose "Wrote the $name document to $written"
+            Get-Item -LiteralPath $written
+        }
+
+        if ($writeFindings) {
+            $relationships = [System.Collections.Generic.List[string]]::new()
+            $body = Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Document -Relationship $relationships -PreparedBy $PreparedBy -PreparedFor $PreparedFor -CoverImageSize $imageSize -CoverImageWidthInches $imageWidth
+            $target = Join-Path -Path $OutputFolder -ChildPath 'Maester findings.docx'
+            $written = Export-MtWordDocument -Path $target -Body $body -Relationship $relationships -CoverImage $imageBytes -CoverImageExtension $(if ($imageSize) { $imageSize.Extension } else { '' }) -AccentColor $AccentColor -FooterText 'Maester findings' -Landscape
+            Write-Verbose "Wrote the Findings document to $written"
             Get-Item -LiteralPath $written
         }
     }

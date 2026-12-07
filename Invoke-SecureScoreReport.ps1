@@ -10,7 +10,8 @@
     2. Loads Maester from this clone.
     3. Signs in with the permission Secure Score needs.
     4. Runs Maester with Secure Score turned on.
-    5. Writes the executive summary, the technical action list and the implementation plan.
+    5. Writes the executive summary, the technical action list and the implementation plan, and Maester's
+       findings when the run includes more than the Secure Score check.
 
     Everything is written to a new folder, Output\<date-time>, under the folder you run it from. Run it from
     a working folder outside this clone, one per tenant, so results never end up in the repository.
@@ -34,7 +35,9 @@
     Secure Score is turned on for this run whatever the file says.
 
 .PARAMETER Audience
-    Which documents to write: Executive, Technical, Implementation. By default all three.
+    Which documents to write: Executive, Technical, Implementation, Findings. By default all four. Findings
+    is Maester's own failed checks and checks to investigate; it is written only when the run includes more
+    than the Secure Score check, so not with -ScoreOnly.
 
 .PARAMETER BrandingFile
     A JSON file with PreparedBy, CoverImage, CoverImageWidthInches and AccentColor. See the guide.
@@ -98,8 +101,8 @@ param(
 
     [string] $ConfigPath,
 
-    [ValidateSet('Executive', 'Technical', 'Implementation')]
-    [string[]] $Audience = @('Executive', 'Technical', 'Implementation'),
+    [ValidateSet('Executive', 'Technical', 'Implementation', 'Findings')]
+    [string[]] $Audience = @('Executive', 'Technical', 'Implementation', 'Findings'),
 
     [string] $BrandingFile,
 

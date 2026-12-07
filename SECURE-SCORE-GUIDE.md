@@ -48,7 +48,7 @@ M365Tools\
 |---|---|
 | `-ScoreOnly` | Runs only the Secure Score check and signs in asking for `SecurityEvents.Read.All` alone. Fast, and the fewest permissions. Leave it out to run all of Maester's tests. |
 | `-BrandingFile`, `-PreparedBy`, `-PreparedFor` | Your name, cover picture and colour, as in [section 7](#7-write-the-word-documents) |
-| `-Audience` | Which of the three documents to write |
+| `-Audience` | Which documents to write: `Executive`, `Technical`, `Implementation`, `Findings` |
 | `-SkipConnect` | Uses a session you already signed in, for example with your own app registration |
 | `-SkipInstall` | Does not install a missing module; stops and says what is missing |
 | `-Detailed` | Also shows every message Maester and the sign-in write. Without it you see five numbered steps and their results |
@@ -229,7 +229,8 @@ $results.MicrosoftScores.SecureScore | Select-Object Status, CurrentScore, MaxSc
 Export-MtWordReport -Path ./test-results/TestResults-2026-01-15-093000.json
 ```
 
-This writes three documents next to the results file. To write only some, name them:
+This writes the three Secure Score documents next to the results file and, when the run included more than the
+Secure Score check, a fourth: "Maester findings". To write only some, name them:
 
 ```powershell
 Export-MtWordReport -Path ./results.json -Audience Executive, Technical
@@ -265,6 +266,7 @@ LibreOffice. Not yet verified: opening them in Microsoft Word, and a run that st
 | Executive summary | People who decide what gets funded | The score, the comparison with similar organizations, how the score moved, the score per category, candidate projects by product area, the ten actions worth the most | Remediation steps and links |
 | Technical action list | The IT team | Every scored action by product area: status, points, Microsoft's current-state text, a link to where it is changed | Remediation steps |
 | Implementation plan | Whoever carries out the work | For each open action: Microsoft's remediation steps, its ratings for user impact and implementation cost, a link, and empty fields for an owner, a target date and notes | Completed actions, except as a list |
+| Maester findings | The IT team | Maester's own results: every failed check and every check to investigate, grouped by benchmark (Maester, CIS, CISA, EIDSCA, ORCA, packs) with the highest severity first; the counts of passed and skipped checks; each ID links to the check's guide | Passed, skipped and not-run checks; the full result text and affected objects, which are in the HTML report; the Secure Score actions |
 
 Things to know when you hand them over:
 
@@ -275,6 +277,20 @@ Things to know when you hand them over:
   say which plan a particular action needs.
 - Links to Microsoft's portals are written without the tenant ID.
 - Secure Score covers the settings Microsoft scores. It is not a complete security assessment.
+- The "Maester findings" document is written only when the run included checks besides the Secure Score check, so
+  not after `-ScoreOnly`. When it is written, the executive summary also gets a short "Maester findings" section:
+  the counts per benchmark and the failed checks of the highest severity.
+
+**Decisions to come back to once the documents have been used with real results:**
+
+| Decision | Chosen for now | Alternatives considered |
+|---|---|---|
+| Where Maester's findings go | Both: a short section in the executive summary and a document of their own | Only a fourth document; a section inside each of the three audience documents, retitled "Security assessment" (the usual shape of a consultant's report) |
+| How the findings are grouped | By benchmark | By product, worst first, with a top-findings table (the usual shape of a configuration assessment); by severity only |
+| Which results are listed | Failed and Investigate, the rest counted | Failed only; everything |
+
+*Verified: with made-up results the document passes an Open XML schema check and renders in LibreOffice. Not yet
+verified: a real run of all of Maester's tests, and opening in Microsoft Word.*
 
 ## 9. The added checks
 

@@ -42,6 +42,10 @@
     .PARAMETER CoverImageWidthInches
         The width the cover picture is shown at.
 
+    .PARAMETER ExtraSection
+        Content from another source, as WordprocessingML, placed in the executive summary before "About these
+        numbers". Used for the summary of Maester's own findings.
+
     .EXAMPLE
         $relationships = [System.Collections.Generic.List[string]]::new()
         Get-MtWordSecureScoreBody -SecureScore $results.MicrosoftScores.SecureScore -Audience Executive -Relationship $relationships
@@ -68,7 +72,10 @@
 
         [object] $CoverImageSize,
 
-        [double] $CoverImageWidthInches = 6.5
+        [double] $CoverImageWidthInches = 6.5,
+
+        # Executive only: a section from another source, placed before "About these numbers".
+        [string] $ExtraSection = ''
     )
 
     $invariant = [cultureinfo]::InvariantCulture
@@ -286,6 +293,8 @@
             [void]$xml.Append((Get-MtWordTable -Header 'Action', 'Project', 'Gain', 'User impact' -Row $topRows -Width 4300, 2400, 1200, 1460))
             [void]$xml.Append((& $note "User impact is Microsoft's own rating for each action. `"Not stated`" means Microsoft gives none."))
         }
+
+        if ($ExtraSection) { [void]$xml.Append($ExtraSection) }
 
         # ---- About
         [void]$xml.Append((Get-MtWordParagraph -Text 'About these numbers' -Style Heading1))
