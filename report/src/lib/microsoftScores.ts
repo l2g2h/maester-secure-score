@@ -2,8 +2,9 @@
 // only when it was asked to (GlobalSettings.MicrosoftScores), so most results have none and the report then
 // shows nothing about them.
 //
-// Secure Score is the one source read today. The other two are named so the panel can say that they are not
-// connected instead of leaving a gap; they get data when their sources are built.
+// Three sources: Microsoft Secure Score, the Azure secure score of Defender for Cloud, and the Defender for
+// Endpoint exposure score and device score. A run asks for each one separately. A source the run did not ask
+// for is named as not connected, so the panel never leaves a gap or shows a zero.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = Record<string, any>
@@ -58,9 +59,33 @@ export interface SecureScore {
   unscored: number
 }
 
+export interface AzureSubscriptionScore { id: string; name: string; score: number; max: number; percent: number | null }
+
+export interface AzureScore {
+  status: string
+  reason: string
+  /** The combined score of all subscriptions, weighted as Defender for Cloud weights them. */
+  percent: number | null
+  subscriptions: AzureSubscriptionScore[]
+}
+
+export interface DeviceScores {
+  status: string
+  reason: string
+  /** Exposure score, 0 to 100; lower is better. */
+  exposure: number | null
+  level: string
+  exposureAsOf: string
+  /** Microsoft Secure Score for Devices, in points; higher is better. */
+  devices: number | null
+  devicesAsOf: string
+}
+
 export interface MicrosoftScores {
   secureScore: SecureScore | null
-  /** Sources the panel names but this version does not read. */
+  azure: AzureScore | null
+  devices: DeviceScores | null
+  /** Sources this run did not ask for. */
   placeholders: { key: string; name: string; note: string }[]
 }
 
@@ -150,13 +175,29 @@ export function microsoftScores(result: Raw | null | undefined): MicrosoftScores
   const raw = result?.MicrosoftScores
   if (!raw || typeof raw !== "object") return null
   const secureScore = readSecureScore(raw.SecureScore)
-  if (!secureScore) return null
+  const azure = readAzure(raw.AzureSecureScore)
+  const devices = readDevices(raw.DefenderForEndpoint)
+  if (!secureScore && !azure && !devices) return null
+  const placeholders: MicrosoftScores["placeholders"] = []
+  if (!secureScore) placeholders.push({ key: "secure", name: "Microsoft Secure Score", note: "Not connected. This run did not ask for it (MicrosoftScores: SecureScore)." })
+  if (!azure) placeholders.push({ key: "azure", name: "Azure secure score", note: "Not connected. This run did not ask for it (MicrosoftScores: AzureSecureScore)." })
+  if (!devices) placeholders.push({ key: "devices", name: "Defender for Endpoint scores", note: "Not connected. This run did not ask for them (MicrosoftScores: DefenderForEndpoint)." })
+  return { secureScore, azure, devices, placeholders }
+}
+
+function readAzure(raw: Raw | null | undefined): AzureScore | null {
+  if (!raw || typeof raw !== "object") return null
+  const subscriptions = list(raw.Subscriptions).map((s) => ({
+    id: String(s.SubscriptionId ?? ""), name: String(s.Name || s.SubscriptionId || ""), score: num(s.CurrentScore) ?? 0, max: num(s.MaxScore) ?? 0, percent: num(s.Percentage),
+  }))
+  return { status: String(raw.Status || "Error"), reason: String(raw.Reason ?? ""), percent: num(raw.Percentage), subscriptions }
+}
+
+function readDevices(raw: Raw | null | undefined): DeviceScores | null {
+  if (!raw || typeof raw !== "object") return null
   return {
-    secureScore,
-    placeholders: [
-      { key: "azure", name: "Azure secure score", note: "Not connected. This version of the report does not read it." },
-      { key: "devices", name: "Defender for Endpoint exposure score", note: "Not connected. This version of the report does not read it." },
-    ],
+    status: String(raw.Status || "Error"), reason: String(raw.Reason ?? ""), exposure: num(raw.ExposureScore), level: String(raw.ExposureLevel ?? ""),
+    exposureAsOf: String(raw.ExposureAsOf ?? "").slice(0, 10), devices: num(raw.DeviceScore), devicesAsOf: String(raw.DeviceScoreAsOf ?? "").slice(0, 10),
   }
 }
 
