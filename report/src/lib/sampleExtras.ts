@@ -111,5 +111,14 @@ function sampleMicrosoftScores(): Raw {
       Categories: ["Apps", "Data", "Identity"].map(category), Trend, Actions,
       UnscoredActions: [{ Id: "SampleDevices", Title: "Onboard devices", Service: "MDATP", Category: "Device", MaxScore: 9 }],
     },
+    AzureSecureScore: {
+      Status: "Available", Reason: null, Percentage: 61.3, SubscriptionCount: 3,
+      Subscriptions: [
+        { SubscriptionId: "00000000-0000-0000-0000-000000000001", Name: "Contoso Sandbox", CurrentScore: 21, MaxScore: 52, Percentage: 40.38, Weight: 40 },
+        { SubscriptionId: "00000000-0000-0000-0000-000000000002", Name: "Contoso Production", CurrentScore: 38, MaxScore: 58, Percentage: 65.52, Weight: 310 },
+        { SubscriptionId: "00000000-0000-0000-0000-000000000003", Name: "Contoso Shared Services", CurrentScore: 29, MaxScore: 44, Percentage: 65.91, Weight: 95 },
+      ],
+    },
+    DefenderForEndpoint: { Status: "Available", Reason: null, ExposureScore: 42.6, ExposureLevel: "Medium", ExposureAsOf: new Date(end).toISOString(), DeviceScore: 512, DeviceScoreAsOf: new Date(end).toISOString() },
   }
 }

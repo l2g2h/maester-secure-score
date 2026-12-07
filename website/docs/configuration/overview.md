@@ -161,15 +161,29 @@ To turn it on, list the scores in `MicrosoftScores`:
 | Value | Adds | Permission |
 |-------|------|------------|
 | `SecureScore` | Microsoft Secure Score: the current score, up to 90 days of history, the score per category, Microsoft's averages for comparison, and the improvement actions with Microsoft's remediation text | `SecurityEvents.Read.All` |
+| `AzureSecureScore` | The Microsoft Defender for Cloud secure score: one combined figure, weighted as Defender for Cloud weights the subscriptions, and the score of each subscription the account can read | An Azure session (`Connect-Maester -Service Azure`) with Reader on the subscriptions |
+| `DefenderForEndpoint` | The Defender Vulnerability Management exposure score (0 to 100, lower is better) and Microsoft Secure Score for Devices (points) | An Azure session; the account or application needs the Defender permission to read the score (`Score.Read`, or `Score.Read.All` for an application) |
 
-The permission is not among the default scopes of `Connect-Maester`. Sign in to Microsoft Graph with it,
+Each score is read only when it is listed; none is read by default.
+
+`AzureSecureScore` is read from Azure Resource Graph
+([Secure score in Defender for Cloud](https://learn.microsoft.com/azure/defender-for-cloud/secure-score-security-controls)).
+`DefenderForEndpoint` is read from the Defender API
+([exposure score](https://learn.microsoft.com/defender-endpoint/api/get-exposure-score),
+[device secure score](https://learn.microsoft.com/defender-endpoint/api/get-device-secure-score)), which Microsoft
+Graph does not serve; the Azure session requests the token for it, and only the public cloud address is used.
+A score that is listed and cannot be read is written with a status and a reason (`NotConnected`, `NotAuthorized`,
+`NoData`, `Error`), and the report shows that instead of a zero.
+
+The `SecurityEvents.Read.All` permission is not among the default scopes of `Connect-Maester`. Sign in to Microsoft Graph with it,
 `Connect-MgGraph -Scopes ((Get-MtGraphScope) + 'SecurityEvents.Read.All')`, or grant it to the app registration
 the run uses. When the setting lists a score and the session does not hold the permission, the run continues
 without that score.
 
 The figures are written to `MicrosoftScores` in the results file. They do not change the result of any test.
 
-The HTML report then shows a **Microsoft scores** section on the overview and a page of its own: the score against
+The HTML report then shows a **Microsoft scores** section on the overview and a page of its own, with a tile for each
+source and the Azure score per subscription. For Secure Score it shows the score against
 similar-size organizations, its trend, the score per category, the open actions by product and every open action,
 which opens the matching result when the run included the Secure Score check. A run without the setting shows none
 of this.

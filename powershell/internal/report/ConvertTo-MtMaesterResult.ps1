@@ -674,14 +674,26 @@
     # only when the Microsoft Graph session holds the permission, so the property is only present then and other
     # results are unchanged. A dry run reads nothing. Never fail the conversion over it.
     if (-not ($RunContext -and $RunContext.DryRun)) {
-        try {
-            # Opt-in: the Microsoft scores are read only when the MicrosoftScores setting lists them.
-            $secureScore = if (@(Get-MtSetting -Name 'MicrosoftScores' | ForEach-Object { $_ }) -contains 'SecureScore') { Get-MtSecureScoreSummary }
-            if ($secureScore) {
-                $mtTestResults | Add-Member -MemberType NoteProperty -Name 'MicrosoftScores' -Value ([PSCustomObject]@{ SecureScore = $secureScore })
+        # Opt-in: the Microsoft scores are read only when the MicrosoftScores setting lists them. Each source is
+        # read on its own, so one that fails does not take the others with it.
+        $wantedScores = try { @(Get-MtSetting -Name 'MicrosoftScores' | ForEach-Object { $_ }) } catch { Write-Verbose "Failed to read the MicrosoftScores setting: $($_.Exception.Message)"; @() }
+        $scoreSources = [ordered]@{
+            SecureScore         = { Get-MtSecureScoreSummary }
+            AzureSecureScore    = { Get-MtAzureSecureScoreSummary }
+            DefenderForEndpoint = { Get-MtDefenderEndpointScoreSummary }
+        }
+        $microsoftScores = [ordered]@{}
+        foreach ($source in $scoreSources.Keys) {
+            if ($wantedScores -notcontains $source) { continue }
+            try {
+                $summary = & $scoreSources[$source]
+                if ($summary) { $microsoftScores[$source] = $summary }
+            } catch {
+                Write-Verbose "Failed to read $source`: $($_.Exception.Message)"
             }
-        } catch {
-            Write-Verbose "Failed to read Microsoft Secure Score: $($_.Exception.Message)"
+        }
+        if ($microsoftScores.Count -gt 0) {
+            $mtTestResults | Add-Member -MemberType NoteProperty -Name 'MicrosoftScores' -Value ([PSCustomObject]$microsoftScores)
         }
     }
 

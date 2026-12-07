@@ -18327,9 +18327,11 @@
       "kind": null,
       "default": [],
       "allowedValues": [
-        "SecureScore"
+        "SecureScore",
+        "AzureSecureScore",
+        "DefenderForEndpoint"
       ],
-      "description": "The scores Microsoft computes for the tenant that a run adds to its results. Empty by default: a run reads none. SecureScore adds Microsoft Secure Score and needs SecurityEvents.Read.All.",
+      "description": "The scores Microsoft computes for the tenant that a run adds to its results. Empty by default: a run reads none. SecureScore adds Microsoft Secure Score and needs SecurityEvents.Read.All. AzureSecureScore adds the Defender for Cloud secure score per subscription and DefenderForEndpoint adds the exposure score and the device score; both need an Azure session.",
       "connection": true
     },
     {

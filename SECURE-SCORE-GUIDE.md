@@ -52,7 +52,9 @@ M365Tools\
 | `-SkipConnect` | Uses a session you already signed in, for example with your own app registration |
 | `-SkipInstall` | Does not install a missing module; stops and says what is missing |
 | `-Detailed` | Also shows every message Maester and the sign-in write. Without it you see five numbered steps and their results |
-| `-DisableTelemetry` | Sends no usage telemetry for this run (see below) |
+| `-DisableTelemetry` | Sends no usage telemetry for this run (see below). **Use it for client tenants.** |
+| `-IncludeAzureScore` | Off by default. Adds the Azure secure score of Defender for Cloud, per subscription, to the results and the HTML report |
+| `-IncludeDefenderScore` | Off by default. Adds the Defender for Endpoint exposure score and Microsoft Secure Score for Devices to the results and the HTML report |
 
 `Get-Help "$HOME\M365Tools\repos\maester-secure-score\Invoke-SecureScoreReport.ps1" -Full` lists everything.
 
@@ -62,6 +64,32 @@ a random installation ID, the Maester and PowerShell versions, the operating sys
 the tenant ID; and, at the start, one event to PostHog that carries the tenant ID itself. No tenant name, user or
 result detail is sent. To send nothing, add `-DisableTelemetry`, or set the environment variable
 `MAESTER_DISABLE_TELEMETRY` to `1` for every Maester command in the session.
+
+**For a client tenant, add `-DisableTelemetry`.** The tenant ID is the client's, and the start event sends it
+unhashed. The usual client command is therefore:
+
+```powershell
+& "$HOME\M365Tools\repos\maester-secure-score\Invoke-SecureScoreReport.ps1" -ScoreOnly -DisableTelemetry
+```
+
+**The Azure and Defender for Endpoint scores.** Both are off unless you add their switch. They are read through
+an Azure sign-in, not Microsoft Graph, so the script checks for the `Az.Accounts` module (and installs it when
+missing) and opens a second sign-in window when there is no Azure session.
+
+- `-IncludeAzureScore` needs Reader on the subscriptions. It reads the score of each subscription from Azure
+  Resource Graph and combines them with Defender for Cloud's weights
+  ([Secure score in Defender for Cloud](https://learn.microsoft.com/azure/defender-for-cloud/secure-score-security-controls)).
+- `-IncludeDefenderScore` needs permission to read the Defender Vulnerability Management score. It reads the
+  [exposure score](https://learn.microsoft.com/defender-endpoint/api/get-exposure-score) and the
+  [device secure score](https://learn.microsoft.com/defender-endpoint/api/get-device-secure-score) from the
+  Defender API with a token the Azure session requests.
+
+They appear in the HTML report's Microsoft scores page and in the results file, not in the Word documents. A score
+that cannot be read shows as "Not connected" or "Not authorized" with the reason, never as zero.
+
+*Not yet verified: neither switch has run against a real tenant. Built from Microsoft's documentation and tested
+with made-up data. Whether Microsoft accepts the Azure session's token for the Defender API is the least certain
+part.*
 
 *Verified: the script ran from start to finish with `-ScoreOnly` on a Windows PC against a real test tenant, in a
 session that was already signed in, and wrote the results file and the three documents in under two minutes. Not yet
@@ -94,7 +122,7 @@ The rest of this page explains each step, for when you want to do them one at a 
 |---|---|---|
 | Secure Score in the results | A run can add the tenant's Microsoft Secure Score to its results: the score, up to 90 days of history, the score per category, Microsoft's averages for similar organizations, and every improvement action with Microsoft's remediation text. Off by default. | Merged here |
 | One result per Secure Score action | Check MT.1264, copied unchanged from a pull request in the Maester project | Merged here |
-| Microsoft scores in the HTML report | When a run includes Secure Score, Maester's HTML report shows it: a section on the overview and a "Microsoft scores" page with the comparison to similar organizations, the trend, the score per category, the open actions by product and every open action, each opening its Maester result. Azure secure score and the Defender for Endpoint exposure score show as "Not connected"; they are not read yet. A run without the scores shows nothing. | Pull request open |
+| Microsoft scores in the HTML report | When a run includes Secure Score, Maester's HTML report shows it: a section on the overview and a "Microsoft scores" page with the comparison to similar organizations, the trend, the score per category, the open actions by product and every open action, each opening its Maester result. The Azure secure score and the Defender for Endpoint exposure and device scores are off by default and have their own switches; a source that is off shows as "Not connected". A run without the scores shows nothing. | Pull request open |
 | `Export-MtWordReport` | Writes the Secure Score as three Word documents: an executive summary, a technical action list and an implementation plan | Pull request open |
 | Defender for Endpoint, Entra ID Protection and Intune checks | Ten checks copied from pull requests in the Maester project | Pull request open |
 | Copilot readiness pack | A separate add-on in its own repository, installed into Maester | In progress |
@@ -286,6 +314,7 @@ the install command. See [Maester Packs](./website/docs/packs/index.md) for how 
 | Word documents | Schema-valid; render in LibreOffice. Not opened in Microsoft Word yet |
 | A full run: load the fork, `Invoke-Maester`, `Export-MtWordReport` | Verified with the run script and `-ScoreOnly` against a real test tenant on a Windows PC. A run of all of Maester's tests through the script is not done yet |
 | The script's own sign-in and module install | Not done yet; both were already in place for the verified run |
+| Azure secure score and Defender for Endpoint scores (`-IncludeAzureScore`, `-IncludeDefenderScore`) | Not done yet against any tenant. Unit tests with made-up data only |
 | Loading the fork by path and signing in on a real PC | Done once on a test tenant, for the Copilot readiness pack |
 | Sign-in with an app registration | Not done yet |
 | The added checks from the Maester project | Not run against a tenant from this fork |

@@ -3,7 +3,7 @@
 // that did not ask for the scores.
 
 import { Link } from "@/lib/router"
-import { microsoftScores, scoreProjects, type ScoreAction, type SecureScore, type TrendPoint } from "@/lib/microsoftScores"
+import { microsoftScores, scoreProjects, type AzureScore, type DeviceScores, type MicrosoftScores, type ScoreAction, type SecureScore, type TrendPoint } from "@/lib/microsoftScores"
 import { useReport } from "@/components/report/ReportContext"
 
 const fmt = (n: number | null | undefined, digits = 1) => (n === null || n === undefined ? "–" : String(Math.round(n * 10 ** digits) / 10 ** digits))
@@ -21,13 +21,74 @@ function Gap({ own, peer }: { own: number | null; peer: number | null }) {
   return <span className={`mt-ms-gap ${band(own, peer)}`} title="Percentage points against organizations of a similar size">{d > 0 ? "+" : ""}{d}</span>
 }
 
-export function ScoreUnavailable({ score }: { score: SecureScore }) {
-  const label = score.status === "NotAuthorized" ? "Not authorized" : score.status === "NoData" ? "No data" : "Not available"
+const STATUS_LABEL: Record<string, string> = { NotAuthorized: "Not authorized", NoData: "No data", NotConnected: "Not connected", NotLicensed: "Not licensed" }
+
+/** A source the run asked for and could not read: says why, never a zero. */
+export function ScoreUnavailable({ score, name = "Microsoft Secure Score" }: { score: { status: string; reason: string }; name?: string }) {
   return (
     <div className="mt-card mt-pad mt-ms-off">
-      <b>Microsoft Secure Score</b>
-      <span className="mt-badge">{label}</span>
+      <b>{name}</b>
+      <span className="mt-badge">{STATUS_LABEL[score.status] || "Not available"}</span>
       <p className="mt-note">{score.reason || "The score could not be read in this run."}</p>
+    </div>
+  )
+}
+
+export function AzureScoreTile({ score }: { score: AzureScore }) {
+  if (score.status !== "Available") return <ScoreUnavailable score={score} name="Azure secure score" />
+  const lowest = score.subscriptions.find((s) => s.percent !== null)
+  return (
+    <div className="mt-card mt-pad mt-ms-head">
+      <span className="k">Azure secure score</span>
+      <div className="v"><b className="mt-num">{fmt(score.percent, 1)}%</b><span className="mt-muted mt-num">{score.subscriptions.length} {score.subscriptions.length === 1 ? "subscription" : "subscriptions"}</span></div>
+      <div className="mt-ms-track" role="img" aria-label={`Azure secure score ${fmt(score.percent)} percent`}><i style={{ width: `${Math.max(0, Math.min(100, score.percent ?? 0))}%` }} /></div>
+      <p className="mt-note">Defender for Cloud, combined across subscriptions by its weights.{lowest && score.subscriptions.length > 1 ? ` Lowest: ${lowest.name} at ${fmt(lowest.percent, 1)}%.` : ""}</p>
+    </div>
+  )
+}
+
+export function DeviceScoresTile({ score }: { score: DeviceScores }) {
+  if (score.status !== "Available") return <ScoreUnavailable score={score} name="Defender for Endpoint scores" />
+  const tone = score.level === "Low" ? "good" : score.level === "Medium" ? "near" : score.level === "High" ? "behind" : "none"
+  return (
+    <div className="mt-card mt-pad mt-ms-head">
+      <span className="k">Defender for Endpoint</span>
+      <div className="v"><b className="mt-num">{fmt(score.exposure, 1)}</b><span className="mt-muted">exposure score{score.level ? <> · <span className={`mt-ms-gap ${tone}`} style={{ minWidth: 0 }}>{score.level}</span></> : null}</span></div>
+      <div className="mt-ms-track" role="img" aria-label={`Exposure score ${fmt(score.exposure)} of 100`}><i className={tone} style={{ width: `${Math.max(0, Math.min(100, score.exposure ?? 0))}%` }} /></div>
+      <dl className="mt-ms-cmp">
+        <dt>Secure Score for Devices</dt><dd className="mt-num">{score.devices === null ? "–" : `${fmt(score.devices, 1)} points`}</dd>
+      </dl>
+      <p className="mt-note">Exposure runs from 0 to 100 and lower is better; Microsoft's bands are low under 30, medium to 69, high from 70. The device score is in points and higher is better.</p>
+    </div>
+  )
+}
+
+/** The tiles beside Secure Score: the two other sources when the run holds them, then the ones it did not ask for. */
+export function ScoreOtherTiles({ scores }: { scores: MicrosoftScores }) {
+  return (
+    <>
+      {scores.azure && <AzureScoreTile score={scores.azure} />}
+      {scores.devices && <DeviceScoresTile score={scores.devices} />}
+      <ScorePlaceholders items={scores.placeholders} />
+    </>
+  )
+}
+
+export function AzureSubscriptions({ score }: { score: AzureScore }) {
+  return (
+    <div className="mt-tablewrap">
+      <table className="mt-table">
+        <thead><tr><th>Subscription</th><th>Score</th><th>Points</th></tr></thead>
+        <tbody>
+          {score.subscriptions.map((s) => (
+            <tr key={s.id || s.name}>
+              <td>{s.name}</td>
+              <td className="mt-num">{s.percent === null ? "–" : `${fmt(s.percent, 1)}%`}</td>
+              <td className="mt-num">{fmt(s.score, 2)} of {fmt(s.max, 2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -159,14 +220,16 @@ export function ScorePlaceholders({ items }: { items: { key: string; name: strin
 export function MicrosoftScoresSection() {
   const { model } = useReport()
   const scores = microsoftScores(model.result)
-  if (!scores?.secureScore) return null
+  if (!scores) return null
   const score = scores.secureScore
-  const available = score.status === "Available"
+  const available = score?.status === "Available"
+  const others = Boolean(scores.azure || scores.devices)
   return (
     <section className="mt-sec">
       <div className="mt-sechead"><h2 className="mt-h2">Microsoft scores</h2><Link to="/scores">Trend, projects and every action →</Link></div>
-      {!available ? <div className="mt-grid mt-g3"><ScoreUnavailable score={score} /><ScorePlaceholders items={scores.placeholders} /></div> : (
+      {!available || !score ? <div className="mt-grid mt-g3">{score && <ScoreUnavailable score={score} />}<ScoreOtherTiles scores={scores} /></div> : (
         <>
+          {others && <div className="mt-grid mt-g3" style={{ marginBottom: 14 }}>{scores.azure && <AzureScoreTile score={scores.azure} />}{scores.devices && <DeviceScoresTile score={scores.devices} />}</div>}
           <div className="mt-ms-top">
             <ScoreHeadline score={score} />
             <div className="mt-card mt-pad mt-sec">

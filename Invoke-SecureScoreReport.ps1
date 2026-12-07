@@ -52,6 +52,16 @@
 .PARAMETER SkipInstall
     Does not install a missing module; stops and says what is missing.
 
+.PARAMETER IncludeAzureScore
+    Off by default. Also reads the Azure secure score of Defender for Cloud, per subscription, into the
+    results and the HTML report. Needs the Az.Accounts module (installed when missing) and an Azure sign-in;
+    a second sign-in window opens when there is no Azure session. Not yet tested against a real tenant.
+
+.PARAMETER IncludeDefenderScore
+    Off by default. Also reads the Defender for Endpoint exposure score and Microsoft Secure Score for
+    Devices into the results and the HTML report. They are read through the Azure sign-in, so the same
+    module and sign-in as -IncludeAzureScore apply. Not yet tested against a real tenant.
+
 .PARAMETER Detailed
     Also shows Maester's own detailed messages and those of the sign-in. Without it only the numbered steps
     and their results are shown.
@@ -101,6 +111,10 @@ param(
 
     [switch] $SkipInstall,
 
+    [switch] $IncludeAzureScore,
+
+    [switch] $IncludeDefenderScore,
+
     [switch] $Detailed,
 
     [switch] $DisableTelemetry,
@@ -144,6 +158,21 @@ if (-not $installed -or $installed.Version -lt $graphModuleVersion) {
 }
 Write-Note "$graphModule $($installed.Version)"
 
+# The Azure secure score and the Defender for Endpoint scores are read through an Azure session.
+$needsAzure = $IncludeAzureScore -or $IncludeDefenderScore
+if ($needsAzure) {
+    $azModule = Get-Module -ListAvailable -Name 'Az.Accounts' | Sort-Object -Property Version -Descending | Select-Object -First 1
+    if (-not $azModule) {
+        if ($SkipInstall) {
+            throw 'Az.Accounts is needed for -IncludeAzureScore and -IncludeDefenderScore. Install it with: Install-Module Az.Accounts -Scope CurrentUser'
+        }
+        Write-Note 'Az.Accounts is missing. Installing it for the current user from the PowerShell Gallery.'
+        Install-Module -Name 'Az.Accounts' -Scope CurrentUser -Force -AllowClobber
+        $azModule = Get-Module -ListAvailable -Name 'Az.Accounts' | Sort-Object -Property Version -Descending | Select-Object -First 1
+    }
+    Write-Note "Az.Accounts $($azModule.Version)"
+}
+
 # ---- 2. Load Maester from this clone
 Write-Step 2 'Loading Maester from this fork'
 $manifest = Join-Path -Path $PSScriptRoot -ChildPath 'powershell/Maester.psd1'
@@ -173,6 +202,17 @@ if ($SkipConnect) {
         Connect-Maester -IncludePreview -Verbose:$detail
     }
 }
+if ($needsAzure) {
+    $azContext = try { Get-AzContext -ErrorAction Stop } catch { $null }
+    if ($azContext) {
+        Write-Note "Azure: already signed in as $($azContext.Account)."
+    } elseif ($SkipConnect) {
+        Write-Warning 'There is no Azure session, so the Azure and Defender for Endpoint scores will show as not connected. Sign in with Connect-AzAccount first.'
+    } else {
+        Write-Note 'A second sign-in window opens, for Azure.'
+        Connect-AzAccount -Verbose:$detail | Out-Null
+    }
+}
 if (-not (& $hasScope)) {
     Write-Warning "The session does not hold $requiredScope, so Secure Score cannot be read. Sign in with an account that can consent to it, or connect with an app registration that has it, then run again with -SkipConnect."
 }
@@ -193,7 +233,10 @@ if ($ConfigPath) {
     Write-Note "Configuration: $($config[0])"
 }
 # Merged over the file, so Secure Score is on for this run whatever the file says.
-$config += @{ GlobalSettings = @{ MicrosoftScores = @('SecureScore') } }
+$scores = @('SecureScore')
+if ($IncludeAzureScore) { $scores += 'AzureSecureScore' }
+if ($IncludeDefenderScore) { $scores += 'DefenderForEndpoint' }
+$config += @{ GlobalSettings = @{ MicrosoftScores = $scores } }
 
 $run = @{
     Config       = $config
@@ -223,6 +266,16 @@ if ($secureScore.Status -ne 'Available') {
     throw "Secure Score could not be read ($($secureScore.Status)): $($secureScore.Reason). The results are in $runFolder."
 }
 Write-Note "Secure Score: $($secureScore.Percentage)% ($($secureScore.CurrentScore) of $($secureScore.MaxScore) points), $(@($secureScore.Actions).Count) scored actions."
+if ($IncludeAzureScore) {
+    $azureScore = if ($results.MicrosoftScores.PSObject.Properties['AzureSecureScore']) { $results.MicrosoftScores.AzureSecureScore } else { $null }
+    if ($azureScore -and $azureScore.Status -eq 'Available') { Write-Note "Azure secure score: $($azureScore.Percentage)% across $($azureScore.SubscriptionCount) subscription(s). In the HTML report." }
+    else { Write-Warning "Azure secure score was not read: $(if ($azureScore) { "$($azureScore.Status). $($azureScore.Reason)" } else { 'no answer' })" }
+}
+if ($IncludeDefenderScore) {
+    $deviceScore = if ($results.MicrosoftScores.PSObject.Properties['DefenderForEndpoint']) { $results.MicrosoftScores.DefenderForEndpoint } else { $null }
+    if ($deviceScore -and $deviceScore.Status -eq 'Available') { Write-Note "Defender for Endpoint: exposure score $($deviceScore.ExposureScore) ($($deviceScore.ExposureLevel)), device score $($deviceScore.DeviceScore) points. In the HTML report." }
+    else { Write-Warning "Defender for Endpoint scores were not read: $(if ($deviceScore) { "$($deviceScore.Status). $($deviceScore.Reason)" } else { 'no answer' })" }
+}
 
 # ---- 5. Word documents
 Write-Step 5 'Writing the Word documents'

@@ -288,6 +288,59 @@ Describe 'ConvertTo-MtMaesterResult' {
         }
     }
 
+    It 'Reads each listed Microsoft score on its own, so one that fails does not take the others with it' {
+        Mock Get-MtSetting -ModuleName Maester { @('SecureScore', 'AzureSecureScore', 'DefenderForEndpoint') } -ParameterFilter { $Name -eq 'MicrosoftScores' }
+        Mock Get-MtSecureScoreSummary -ModuleName Maester { throw 'unexpected' }
+        Mock Get-MtAzureSecureScoreSummary -ModuleName Maester { [PSCustomObject]@{ Status = 'Available'; Percentage = 61.3 } }
+        Mock Get-MtDefenderEndpointScoreSummary -ModuleName Maester { [PSCustomObject]@{ Status = 'NotConnected'; Reason = 'There is no Azure session.' } }
+
+        InModuleScope Maester {
+            $pesterResults = [PSCustomObject]@{
+                Tests             = @()
+                Containers        = @()
+                Result            = 'Passed'
+                ExecutedAt        = [DateTime]::UtcNow
+                Duration          = [TimeSpan]::Zero
+                UserDuration      = [TimeSpan]::Zero
+                DiscoveryDuration = [TimeSpan]::Zero
+                FrameworkDuration = [TimeSpan]::Zero
+            }
+
+            $result = ConvertTo-MtMaesterResult -PesterResults $pesterResults -SkipVersionCheck
+
+            $result.MicrosoftScores.PSObject.Properties['SecureScore'] | Should -BeNullOrEmpty
+            $result.MicrosoftScores.AzureSecureScore.Percentage | Should -Be 61.3
+            $result.MicrosoftScores.DefenderForEndpoint.Status | Should -Be 'NotConnected'
+        }
+    }
+
+    It 'Reads only the Microsoft scores the setting lists' {
+        Mock Get-MtSetting -ModuleName Maester { @('SecureScore') } -ParameterFilter { $Name -eq 'MicrosoftScores' }
+        Mock Get-MtSecureScoreSummary -ModuleName Maester { [PSCustomObject]@{ Status = 'Available' } }
+        Mock Get-MtAzureSecureScoreSummary -ModuleName Maester { [PSCustomObject]@{ Status = 'Available' } }
+        Mock Get-MtDefenderEndpointScoreSummary -ModuleName Maester { [PSCustomObject]@{ Status = 'Available' } }
+
+        InModuleScope Maester {
+            $pesterResults = [PSCustomObject]@{
+                Tests             = @()
+                Containers        = @()
+                Result            = 'Passed'
+                ExecutedAt        = [DateTime]::UtcNow
+                Duration          = [TimeSpan]::Zero
+                UserDuration      = [TimeSpan]::Zero
+                DiscoveryDuration = [TimeSpan]::Zero
+                FrameworkDuration = [TimeSpan]::Zero
+            }
+
+            $result = ConvertTo-MtMaesterResult -PesterResults $pesterResults -SkipVersionCheck
+
+            $result.MicrosoftScores.PSObject.Properties['AzureSecureScore'] | Should -BeNullOrEmpty
+            $result.MicrosoftScores.PSObject.Properties['DefenderForEndpoint'] | Should -BeNullOrEmpty
+            Should -Invoke Get-MtAzureSecureScoreSummary -Exactly 0
+            Should -Invoke Get-MtDefenderEndpointScoreSummary -Exactly 0
+        }
+    }
+
     It 'Leaves MicrosoftScores out when the helper returns nothing' {
         Mock Get-MtSetting -ModuleName Maester { @('SecureScore') } -ParameterFilter { $Name -eq 'MicrosoftScores' }
         Mock Get-MtSecureScoreSummary -ModuleName Maester { }
