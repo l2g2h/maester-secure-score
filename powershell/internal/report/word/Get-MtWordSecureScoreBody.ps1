@@ -42,6 +42,11 @@
     .PARAMETER CoverImageWidthInches
         The width the cover picture is shown at.
 
+    .PARAMETER ControlMatch
+        For each Secure Score control ID, the Maester checks of the run that test the same setting, from
+        Get-MtSecureScoreControlMatch. The technical list and the implementation plan name them beside the
+        action, so the finding is reported once, with the action.
+
     .PARAMETER ExtraSection
         Content from another source, as WordprocessingML, placed in the executive summary before "About these
         numbers". Used for the summary of Maester's own findings.
@@ -75,8 +80,21 @@
         [double] $CoverImageWidthInches = 6.5,
 
         # Executive only: a section from another source, placed before "About these numbers".
-        [string] $ExtraSection = ''
+        [string] $ExtraSection = '',
+
+        # Control ID to the Maester checks that test the same setting, from Get-MtSecureScoreControlMatch.
+        [hashtable] $ControlMatch = @{}
     )
+
+    # The Maester checks of an action, as one line: "MT.1001 Failed, CIS.M365.1.1.3 Passed".
+    # Read here, outside the script block, so the analyzer sees the parameter in use.
+    $checksByControl = $ControlMatch
+    $checksOf = {
+        param($action)
+        $id = [string]$action.Id
+        if (-not $id -or -not $checksByControl.ContainsKey($id)) { return '' }
+        (@($checksByControl[$id]) | ForEach-Object { "$($_.Id) $($_.Result)" }) -join ', '
+    }
 
     $invariant = [cultureinfo]::InvariantCulture
     $number = { param($Value, [int] $Digits = 2) if ($null -eq $Value) { '' } else { ([math]::Round([double]$Value, $Digits)).ToString($invariant) } }
@@ -318,7 +336,9 @@
                     $state = ConvertFrom-MtWordHtml -Html ([string]$action.ImplementationStatus) -Relationship $Relationship -Size 19
                     if (-not $state) { $state = & $cell 'Not stated' }
                     $where = if ([string]$action.ActionUrl -match '^https?://') { Get-MtWordParagraph -Runs (Get-MtWordLink -Url ([string]$action.ActionUrl) -Text 'Open' -Relationship $Relationship -Size 19) } else { '' }
-                    , @((& $cell $_.Title), (Get-MtWordParagraph -Runs (& $statusRuns $_.Status)), $points, $state, (& $stated $action.UserImpact), $where)
+                    $checks = & $checksOf $action
+                    $title = if ($checks) { (& $cell $_.Title) + (Get-MtWordParagraph -Runs (Get-MtWordRun -Text "Maester: $checks" -Size 17 -Color '595959')) } else { & $cell $_.Title }
+                    , @($title, (Get-MtWordParagraph -Runs (& $statusRuns $_.Status)), $points, $state, (& $stated $action.UserImpact), $where)
                 })
             [void]$xml.Append((Get-MtWordTable -Header 'Action', 'Status', 'Points', 'Current state', 'User impact', 'Where' -Row $rows -Width 3900, 1500, 1200, 3800, 1300, 1260))
         }
@@ -363,6 +383,16 @@
                     , @('Target date', $empty)
                     , @('Notes', ($empty * 3))
                 )
+                # Only when this run maps checks to actions: the Maester checks that test the same setting.
+                $checks = & $checksOf $action
+                if ($checks) {
+                    $withChecks = [System.Collections.Generic.List[object]]::new()
+                    foreach ($row in $rows) {
+                        $withChecks.Add($row)
+                        if ($row[0] -eq 'Where') { $withChecks.Add(@('Maester checks', (& $cell $checks))) }
+                    }
+                    $rows = $withChecks.ToArray()
+                }
                 [void]$xml.Append((Get-MtWordTable -Row $rows -Width 2200, 7160 -FirstColumnFill 'F2F2F2'))
             }
 

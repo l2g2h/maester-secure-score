@@ -22,6 +22,12 @@
 
         Without -Audience all four are written. No installation of Word is needed.
 
+        A Maester check can name the Secure Score action that scores the same setting (a Control value that
+        points at the action's control ID). Such a check is then reported once: the action's row in the
+        technical list and the implementation plan names the check and its result, and the findings
+        document names it in a short list at the end and does not repeat it as a finding. No check carries
+        such a value until the mapping exists in Maester, and until then the documents are unchanged.
+
         The Findings document is written only when the run included checks other than the Secure Score
         check. When it is, the executive summary also gets a short section with the counts per benchmark
         and the failed checks of the highest severity. The three Secure Score documents are written only
@@ -150,6 +156,9 @@
             "The Microsoft Secure Score could not be read in this run ($(& $read $secureScore 'Status')): $(& $read $secureScore 'Reason')"
         }
         $scoreAudience = @($Audience | Where-Object { $_ -ne 'Findings' })
+        # The Maester checks that test what a Secure Score action scores, so such a finding is reported once.
+        $controlMatch = Get-MtSecureScoreControlMatch -MaesterResults $MaesterResults
+        $scoreForFindings = if (-not $scoreProblem) { $secureScore } else { $null }
         $findingsProbe = [System.Collections.Generic.List[string]]::new()
         $hasFindings = [bool](Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Summary -Relationship $findingsProbe)
         $writeFindings = ('Findings' -in $Audience) -and $hasFindings
@@ -213,8 +222,8 @@
             if ($name -notin $scoreAudience) { continue }
             $relationships = [System.Collections.Generic.List[string]]::new()
             # The executive summary gets a short section on Maester's findings when the run has any.
-            $extra = if ($name -eq 'Executive' -and $hasFindings) { Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Summary -Relationship $relationships } else { '' }
-            $body = Get-MtWordSecureScoreBody -SecureScore $secureScore -Audience $name -Relationship $relationships -PreparedBy $PreparedBy -PreparedFor $PreparedFor -CoverImageSize $imageSize -CoverImageWidthInches $imageWidth -ExtraSection $extra
+            $extra = if ($name -eq 'Executive' -and $hasFindings) { Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Summary -Relationship $relationships -SecureScore $scoreForFindings -ControlMatch $controlMatch } else { '' }
+            $body = Get-MtWordSecureScoreBody -SecureScore $secureScore -Audience $name -Relationship $relationships -PreparedBy $PreparedBy -PreparedFor $PreparedFor -CoverImageSize $imageSize -CoverImageWidthInches $imageWidth -ExtraSection $extra -ControlMatch $controlMatch
             $target = Join-Path -Path $OutputFolder -ChildPath $documents[$name].File
             $written = Export-MtWordDocument -Path $target -Body $body -Relationship $relationships -CoverImage $imageBytes -CoverImageExtension $(if ($imageSize) { $imageSize.Extension } else { '' }) -AccentColor $AccentColor -FooterText $documents[$name].Footer -Landscape:$documents[$name].Landscape
             Write-Verbose "Wrote the $name document to $written"
@@ -223,7 +232,7 @@
 
         if ($writeFindings) {
             $relationships = [System.Collections.Generic.List[string]]::new()
-            $body = Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Document -Relationship $relationships -PreparedBy $PreparedBy -PreparedFor $PreparedFor -CoverImageSize $imageSize -CoverImageWidthInches $imageWidth
+            $body = Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Document -Relationship $relationships -PreparedBy $PreparedBy -PreparedFor $PreparedFor -CoverImageSize $imageSize -CoverImageWidthInches $imageWidth -SecureScore $scoreForFindings -ControlMatch $controlMatch
             $target = Join-Path -Path $OutputFolder -ChildPath 'Maester findings.docx'
             $written = Export-MtWordDocument -Path $target -Body $body -Relationship $relationships -CoverImage $imageBytes -CoverImageExtension $(if ($imageSize) { $imageSize.Extension } else { '' }) -AccentColor $AccentColor -FooterText 'Maester findings' -Landscape
             Write-Verbose "Wrote the Findings document to $written"

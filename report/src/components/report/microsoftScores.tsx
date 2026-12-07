@@ -2,8 +2,9 @@
 // The overview shows a short version; the Microsoft scores page shows all of it. Nothing is drawn for a run
 // that did not ask for the scores.
 
+import { useMemo } from "react"
 import { Link } from "@/lib/router"
-import { microsoftScores, scoreProjects, type AzureScore, type DeviceScores, type MicrosoftScores, type ScoreAction, type SecureScore, type TrendPoint } from "@/lib/microsoftScores"
+import { checksByControl, microsoftScores, scoreProjects, type AzureScore, type DeviceScores, type MicrosoftScores, type ScoreAction, type SecureScore, type TrendPoint } from "@/lib/microsoftScores"
 import { useReport } from "@/components/report/ReportContext"
 
 const fmt = (n: number | null | undefined, digits = 1) => (n === null || n === undefined ? "–" : String(Math.round(n * 10 ** digits) / 10 ** digits))
@@ -161,6 +162,8 @@ export function ScoreActions({ actions, limit }: { actions: ScoreAction[]; limit
   const shown = limit ? actions.slice(0, limit) : actions
   if (!shown.length) return <p className="mt-note">Every scored action is complete.</p>
   const ids = shown.map((a) => a.rowId).filter((id) => model.byId.has(id))
+  // Maester checks that test what an action scores, so the finding is shown once, with the action.
+  const matched = useMemo(() => checksByControl(model.rows), [model.rows])
   return (
     <div className="mt-tablewrap">
       <table className="mt-table mt-ms-actions">
@@ -170,7 +173,11 @@ export function ScoreActions({ actions, limit }: { actions: ScoreAction[]; limit
             const hasRow = model.byId.has(a.rowId)
             return (
               <tr key={a.id} className={hasRow ? "click" : undefined} onClick={hasRow ? () => openTest(a.rowId, ids) : undefined}>
-                <td className="ttl">{hasRow ? <button type="button" className="mt-ms-open" onClick={(e) => { e.stopPropagation(); openTest(a.rowId, ids) }}>{a.title}</button> : a.title}</td>
+                <td className="ttl">{hasRow ? <button type="button" className="mt-ms-open" onClick={(e) => { e.stopPropagation(); openTest(a.rowId, ids) }}>{a.title}</button> : a.title}
+                  {(matched.get(a.id) ?? []).map((c) => (
+                    <button key={c.id} type="button" className={`mt-ms-check ${c.result === "Passed" ? "good" : c.result === "Failed" ? "bad" : ""}`} title={`Maester check ${c.id} tests this setting: ${c.result}`} onClick={(e) => { e.stopPropagation(); openTest(c.id, [c.id]) }}>{c.id} · {c.result}</button>
+                  ))}
+                </td>
                 <td>{a.product}</td>
                 <td className="mt-num">{fmt(a.score, 2)}{a.max !== null ? ` of ${fmt(a.max, 2)}` : ""}</td>
                 <td className="mt-num"><b>+{fmt(a.gain)}%</b></td>
