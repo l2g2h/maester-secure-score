@@ -206,9 +206,12 @@
                 Write-Warning "The earlier results file '$PreviousPath' was not found. The documents are written without the comparison."
             } else {
                 Write-Verbose "Reading the earlier results from $previousFile"
-                $candidate = Get-Content -LiteralPath $previousFile -Raw | ConvertFrom-Json
+                $candidate = $null
+                try { $candidate = Get-Content -LiteralPath $previousFile -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { Write-Verbose "The earlier results could not be read: $($_.Exception.Message)" }
                 $tenantNow = [string](& $read $MaesterResults 'TenantId'); $tenantBefore = [string](& $read $candidate 'TenantId')
-                if ($tenantNow -and $tenantBefore -and $tenantNow -ne $tenantBefore) {
+                if (-not $candidate) {
+                    Write-Warning "The earlier results file '$PreviousPath' could not be read as a results file. The documents are written without the comparison."
+                } elseif ($tenantNow -and $tenantBefore -and $tenantNow -ne $tenantBefore) {
                     Write-Warning 'The earlier results are of a different tenant. The documents are written without the comparison.'
                 } else {
                     $previousResults = $candidate
