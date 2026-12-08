@@ -84,6 +84,12 @@
         gained or lost points, and Maester's own checks that pass now or no longer pass. Results of a
         different tenant are refused with a warning and the documents are written without the section.
 
+    .PARAMETER CopilotResultsPath
+        The results.json that the Copilot readiness pack's run script writes. With it the command also
+        writes "Copilot readiness.docx": the counts per area, the points that need action, and one table per
+        area with what was checked, its status and what was found. It can be given on its own, without
+        results of a Maester run, to write only that document.
+
     .PARAMETER AccentColor
         Colour of the title and the headings as six hexadecimal digits, for example 1F3864. Overrides the
         branding file.
@@ -106,6 +112,11 @@
         branding file.
 
     .EXAMPLE
+        Export-MtWordReport -CopilotResultsPath ./Output/20260115-093000/results.json -PreparedFor 'Fabrikam'
+
+        Writes "Copilot readiness.docx" next to the results file of the Copilot readiness pack.
+
+    .EXAMPLE
         Export-MtWordReport -Path ./run-march/results.json -PreviousPath ./run-january/results.json
 
         Writes the documents for the March run; the technical action list starts with what changed since
@@ -117,7 +128,8 @@
     [CmdletBinding(DefaultParameterSetName = 'Path')]
     [OutputType([System.IO.FileInfo])]
     param(
-        [Parameter(Mandatory, Position = 0, ParameterSetName = 'Path')]
+        # Not mandatory for the binder: -CopilotResultsPath can be given on its own. Checked in the body.
+        [Parameter(Position = 0, ParameterSetName = 'Path')]
         [Alias('FullName')]
         [string] $Path,
 
@@ -147,16 +159,30 @@
         [string] $AccentColor,
 
         [Parameter()]
-        [string] $PreviousPath
+        [string] $PreviousPath,
+
+        [Parameter()]
+        [string] $CopilotResultsPath
     )
 
     process {
-        if ($PSCmdlet.ParameterSetName -eq 'Path') {
+        # The Copilot readiness pack's results can be given alone; then there are no results of a Maester run.
+        $copilotOnly = $PSCmdlet.ParameterSetName -eq 'Path' -and -not $Path -and [bool]$CopilotResultsPath
+        if ($PSCmdlet.ParameterSetName -eq 'Path' -and -not $Path -and -not $copilotOnly) {
+            throw 'Give the results file of a Maester run with -Path, pipe the results of Invoke-Maester -PassThru, or give -CopilotResultsPath.'
+        }
+        if ($PSCmdlet.ParameterSetName -eq 'Path' -and $Path) {
             if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "The results file was not found: $Path" }
             $resolvedPath = (Resolve-Path -LiteralPath $Path).ProviderPath
             Write-Verbose "Reading the results from $resolvedPath"
             $MaesterResults = Get-Content -LiteralPath $resolvedPath -Raw | ConvertFrom-Json
             if (-not $OutputFolder) { $OutputFolder = Split-Path -Path $resolvedPath -Parent }
+        }
+        $copilotFile = $null
+        if ($CopilotResultsPath) {
+            if (-not (Test-Path -LiteralPath $CopilotResultsPath -PathType Leaf)) { throw "The Copilot readiness results file was not found: $CopilotResultsPath" }
+            $copilotFile = Get-Item -LiteralPath $CopilotResultsPath
+            if (-not $OutputFolder -and $copilotOnly) { $OutputFolder = $copilotFile.DirectoryName }
         }
         if (-not $OutputFolder) { $OutputFolder = (Get-Location).ProviderPath }
 
@@ -193,14 +219,14 @@
         $controlMatch = Get-MtSecureScoreControlMatch -MaesterResults $MaesterResults
         $scoreForFindings = if (-not $scoreProblem) { $secureScore } else { $null }
         $findingsProbe = [System.Collections.Generic.List[string]]::new()
-        $hasFindings = [bool](Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Summary -Relationship $findingsProbe)
+        $hasFindings = if ($MaesterResults) { [bool](Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Summary -Relationship $findingsProbe) } else { $false }
         $writeFindings = ('Findings' -in $Audience) -and $hasFindings
         if ($scoreProblem) {
-            if (-not $writeFindings) { throw $scoreProblem }
-            if ($scoreAudience.Count -gt 0) { Write-Warning "The Secure Score documents are not written. $scoreProblem" }
+            if (-not $writeFindings -and -not $copilotFile) { throw $scoreProblem }
+            if ($scoreAudience.Count -gt 0 -and -not $copilotOnly) { Write-Warning "The Secure Score documents are not written. $scoreProblem" }
             $scoreAudience = @()
         }
-        if ('Findings' -in $Audience -and -not $hasFindings) {
+        if ('Findings' -in $Audience -and -not $hasFindings -and -not $copilotOnly) {
             Write-Verbose 'The Maester findings document is not written: the results hold no check that ran besides the Secure Score check.'
         }
 
@@ -275,6 +301,23 @@
             $written = Export-MtWordDocument -Path $target -Body $body -Relationship $relationships -CoverImage $imageBytes -CoverImageExtension $(if ($imageSize) { $imageSize.Extension } else { '' }) -AccentColor $AccentColor -FooterText 'Maester findings' -Landscape
             Write-Verbose "Wrote the Findings document to $written"
             Get-Item -LiteralPath $written
+        }
+
+        if ($copilotFile) {
+            Write-Verbose "Reading the Copilot readiness results from $($copilotFile.FullName)"
+            $copilotRows = @(Get-Content -LiteralPath $copilotFile.FullName -Raw | ConvertFrom-Json)
+            # The pack writes each run to a folder named for its date and time; otherwise use the file's date.
+            $runDate = if ($copilotFile.Directory.Name -match '^(\d{4})(\d{2})(\d{2})-\d{6}$') { "$($Matches[1])-$($Matches[2])-$($Matches[3])" } else { $copilotFile.LastWriteTime.ToString('yyyy-MM-dd') }
+            $relationships = [System.Collections.Generic.List[string]]::new()
+            $body = Get-MtWordCopilotBody -Row $copilotRows -Relationship $relationships -PreparedBy $PreparedBy -PreparedFor $PreparedFor -RunDate $runDate -CoverImageSize $imageSize -CoverImageWidthInches $imageWidth
+            if (-not $body) {
+                Write-Warning "The Copilot readiness results file holds no result rows. 'Copilot readiness.docx' is not written."
+            } else {
+                $target = Join-Path -Path $OutputFolder -ChildPath 'Copilot readiness.docx'
+                $written = Export-MtWordDocument -Path $target -Body $body -Relationship $relationships -CoverImage $imageBytes -CoverImageExtension $(if ($imageSize) { $imageSize.Extension } else { '' }) -AccentColor $AccentColor -FooterText 'Microsoft 365 Copilot readiness'
+                Write-Verbose "Wrote the Copilot readiness document to $written"
+                Get-Item -LiteralPath $written
+            }
         }
     }
 }

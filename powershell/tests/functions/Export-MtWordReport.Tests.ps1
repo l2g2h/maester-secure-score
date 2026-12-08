@@ -580,6 +580,111 @@
         }
     }
 
+    Context 'Copilot readiness pack results' {
+        BeforeAll {
+            # The flat rows the Copilot readiness pack's run script writes to results.json, in a dated folder.
+            function Save-FakeCopilotResult {
+                param([object[]] $Rows)
+                $folder = Join-Path $script:Folder "copilot-$([guid]::NewGuid().ToString('N'))/20261103-101500"
+                New-Item -ItemType Directory -Path $folder -Force | Out-Null
+                $row = { param($Id, $Title, $Area, $Severity, $Result, $Detail = '', $Tag = '', $Reason = '') [pscustomobject][ordered]@{ Id = $Id; Title = $Title; Area = $Area; Severity = $Severity; Result = $Result; ReasonCode = ''; ReasonDetail = $Reason; Detail = $Detail; Tag = $Tag } }
+                if (-not $PSBoundParameters.ContainsKey('Rows')) {
+                    $Rows = @(
+                        (& $row 'MP.COPILOT.1001' 'Copilot licences are assigned' 'Licensing and prerequisites' 'Medium' 'Skipped' '' '' 'The tenant has no Copilot subscription.'),
+                        (& $row 'MP.COPILOT.2003' 'Legacy authentication is blocked' 'Identity and access' 'High' 'Passed' 'A policy blocks it.'),
+                        (& $row 'MP.COPILOT.2007' 'Administrators use PIM' 'Identity and access' 'High' 'Failed' 'Four administrators hold the role permanently.'),
+                        (& $row 'MP.COPILOT.2001' 'MFA is required for <all> users & guests' 'Identity and access' 'Critical' 'Failed' "No policy requires **MFA**.`n`n| Policy | State |`n|---|---|`n| Alpha | off |`n`nSee [guidance](https://example.com/x?tid=$script:FakeTenantId)."),
+                        (& $row 'MP.COPILOT.3001' 'Devices are on a supported channel' 'Device, app, and network readiness' 'Medium' 'Investigate' 'The export was not found.'),
+                        (& $row 'MP.COPILOT.6005' 'Copilot Chat usage' 'Adoption and operating model' 'Info' 'Passed' '118 users.' 'Information; Evidence'),
+                        (& $row 'MP.COPILOT.9001' 'Something else' 'A new area' 'Low' 'Passed' 'Fine.')
+                    )
+                }
+                $path = Join-Path $folder 'results.json'
+                ConvertTo-Json -InputObject @($Rows) -Depth 4 | Set-Content -LiteralPath $path
+                $path
+            }
+        }
+
+        It 'writes the Copilot readiness document next to the pack results when given alone' {
+            $path = Save-FakeCopilotResult
+            $files = @(Export-MtWordReport -CopilotResultsPath $path)
+
+            $files.Name | Should -Be @('Copilot readiness.docx')
+            $files[0].DirectoryName | Should -Be (Split-Path -Path $path -Parent)
+        }
+
+        It 'uses plain status words and puts what needs action first inside an area' {
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult) -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+            $identity = $text.Substring($text.LastIndexOf('>Identity and access</w:t>'))
+
+            $text | Should -Match 'Action needed'
+            $text | Should -Match 'Needs review'
+            $text | Should -Match 'Meets requirement'
+            $text | Should -Match 'Not assessed'
+            $text | Should -Match 'For information'
+            $identity.IndexOf('MFA is required') | Should -BeLessThan $identity.IndexOf('Administrators use PIM')
+            $identity.IndexOf('Administrators use PIM') | Should -BeLessThan $identity.IndexOf('Legacy authentication is blocked')
+        }
+
+        It 'counts the rows and takes the run date from the folder name' {
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult) -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Match 'looked at 7 points: 2 need action, 1 need a person to review them, 2 meet the requirement and 1 could not be assessed'
+            $text | Should -Match 'Assessment run of 2026-11-03'
+        }
+
+        It 'lists the pack areas in the pack order and any other area after them' {
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult) -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+            $position = { param($name) $text.LastIndexOf(">$name</w:t>") }
+
+            (& $position 'Licensing and prerequisites') | Should -BeLessThan (& $position 'Identity and access')
+            (& $position 'Identity and access') | Should -BeLessThan (& $position 'Device, app, and network readiness')
+            (& $position 'Adoption and operating model') | Should -BeLessThan (& $position 'A new area')
+        }
+
+        It 'shows the reason when a row was skipped, and plain text without tables, markup or link addresses' {
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult) -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Match 'The tenant has no Copilot subscription\.'
+            $text | Should -Match 'No policy requires MFA\.'
+            $text | Should -Match 'See guidance\.'
+            $text | Should -Not -Match 'Alpha'
+            $text | Should -Not -Match $script:FakeTenantId
+            $text | Should -Match 'MFA is required for &lt;all&gt; users &amp; guests'
+            { [xml]$text } | Should -Not -Throw
+        }
+
+        It 'puts the names on the cover' {
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult) -OutputFolder $script:Folder -PreparedBy 'Contoso Consulting' -PreparedFor 'Fabrikam'
+
+            Get-DocxPart -Path $file.FullName -Part 'word/document.xml' | Should -Match 'Prepared by Contoso Consulting for Fabrikam'
+        }
+
+        It 'writes it beside the Maester documents when both results are given' {
+            $files = @(Get-FakeResult | Export-MtWordReport -OutputFolder $script:Folder -CopilotResultsPath (Save-FakeCopilotResult))
+
+            $files.Name | Should -Contain 'Copilot readiness.docx'
+            $files.Name | Should -Contain 'Secure Score - Executive summary.docx'
+            $files.Count | Should -Be 4
+        }
+
+        It 'warns and writes nothing for a results file without rows' {
+            $files = @(Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult -Rows @()) -OutputFolder $script:Folder -WarningVariable warnings -WarningAction SilentlyContinue)
+
+            $files.Count | Should -Be 0
+            $warnings | Should -Match 'holds no result rows'
+        }
+
+        It 'fails clearly when the file is missing or nothing is given' {
+            { Export-MtWordReport -CopilotResultsPath (Join-Path $script:Folder 'none.json') } | Should -Throw '*was not found*'
+            { Export-MtWordReport } | Should -Throw '*-CopilotResultsPath*'
+        }
+    }
+
     Context 'Results without a usable score' {
         It 'says how to turn the score on when the results hold none' {
             { [pscustomobject]@{ TenantName = 'Fixture Tenant' } | Export-MtWordReport -OutputFolder $script:Folder } | Should -Throw '*MicrosoftScores*SecureScore*'
