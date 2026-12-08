@@ -85,6 +85,77 @@ cd "$root\runs\secure-score\Fabrikam"
 Everything lands in `.\Output\<date-time>\` under the folder you run it from: Maester's report and results file, and
 the three Word documents.
 
+### Everything in one paste
+
+One block for a PC that may have nothing set up yet. Paste it into a new PowerShell 7 window. It allows scripts to
+run in that window only, checks the PowerShell version, installs Git with winget when it is missing, clones the fork
+or updates it, runs the full assessment with a log, and opens the output folder. Set the two values at the top first.
+
+```powershell
+& {
+    $tenantFolder = 'Fabrikam'          # a folder name for this tenant's results
+    $sharePointClientId = ''            # client ID of your PnP PowerShell app registration; leave empty to skip SharePoint Online
+    $repo = "$HOME\M365Tools\repos\maester-secure-score"
+    $run  = "$HOME\M365Tools\runs\secure-score\$tenantFolder"
+
+    # 1. Allow scripts to run, in this window only
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+
+    # 2. PowerShell 7.4 or later
+    if ($PSVersionTable.PSVersion -lt [version]'7.4') {
+        Write-Warning "This is PowerShell $($PSVersionTable.PSVersion). Open PowerShell 7.4 or later (pwsh) and paste again."
+        return
+    }
+
+    # 3. Git: install it with winget when it is missing
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        Write-Host 'Git was not found. Installing it with winget...'
+        winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements
+        $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+        if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+            Write-Warning 'Git is still not available. Install it from https://git-scm.com/downloads, open a new PowerShell 7 window and paste again.'
+            return
+        }
+    }
+
+    # 4. Get the fork, or update it
+    if (Test-Path "$repo\.git") {
+        git -C $repo checkout main
+        git -C $repo pull
+    } else {
+        New-Item -ItemType Directory -Force -Path (Split-Path $repo) | Out-Null
+        git clone https://github.com/l2g2h/maester-secure-score $repo
+    }
+    if (-not (Test-Path "$repo\Invoke-SecureScoreReport.ps1")) {
+        Write-Warning "The fork is not in $repo. Check the git messages above."
+        return
+    }
+
+    # 5. Run the assessment, with a log
+    New-Item -ItemType Directory -Force -Path $run | Out-Null
+    Set-Location $run
+    $log = Join-Path $run "full-run-$(Get-Date -Format yyyyMMdd-HHmmss).log"
+    $options = @{ DisableTelemetry = $true }
+    if ($sharePointClientId) { $options.SharePointClientId = $sharePointClientId }
+    Start-Transcript -Path $log
+    try { & "$repo\Invoke-SecureScoreReport.ps1" @options } finally { Stop-Transcript }
+
+    # 6. Open the newest output folder
+    $newest = Get-ChildItem "$run\Output" -Directory -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1
+    if ($newest) { explorer $newest.FullName; Write-Host "Output: $($newest.FullName)" }
+    Write-Host "Log:    $log"
+}
+```
+
+- **Scripts allowed in this window only.** `Set-ExecutionPolicy -Scope Process` changes nothing on the computer; the
+  setting ends when the window is closed
+  ([Set-ExecutionPolicy](https://learn.microsoft.com/powershell/module/microsoft.powershell.security/set-executionpolicy)).
+  Where a Group Policy sets the execution policy, that policy wins and the script must be allowed there.
+- **Git through winget.** winget is part of Windows 11 and current Windows 10
+  ([winget](https://learn.microsoft.com/windows/package-manager/winget/)). On a PC without it, or on Linux and
+  macOS, install Git from [git-scm.com](https://git-scm.com/downloads) first.
+- **A new window for every run.** The sign-in libraries of the different services clash when one window is reused.
+
 **Suggested folders.** Nothing depends on these names; they keep clones and client results apart, and give each
 tool a PowerShell window of its own, started in its `runs` folder.
 
@@ -213,7 +284,7 @@ The rest of this page explains each step, for when you want to do them one at a 
   Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
   ```
 
-- **Git**, to get the fork.
+- **Git**, to get the fork. The block under "Everything in one paste" installs it when it is missing.
 - **An account that can read Secure Score.** Microsoft Graph needs the `SecurityEvents.Read.All` permission for it,
   and the Security Reader role is enough to read the score
   ([List secureScores](https://learn.microsoft.com/graph/api/security-list-securescores)). Granting the permission
