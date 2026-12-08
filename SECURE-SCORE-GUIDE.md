@@ -29,7 +29,14 @@ git -C $repo checkout main; git -C $repo pull
 & "$repo\Invoke-SecureScoreReport.ps1" -ScoreOnly -DisableTelemetry
 
 # Everything: all of Maester's checks plus Secure Score; adds the "Maester findings" document.
+# Signs in to every service (Graph, Azure, Exchange Online, Security & Compliance, Teams, SharePoint Online, Dataverse).
 & "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry
+
+# The same, signing in to the named services only (Graph is always included).
+& "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -Service Graph, ExchangeOnline
+
+# SharePoint Online needs the client ID of your PnP PowerShell app registration.
+& "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -SharePointClientId '<client ID>'
 
 # Also the Azure secure score and the Defender for Endpoint scores (HTML report only; not yet run against a tenant).
 & "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -IncludeAzureScore -IncludeDefenderScore
@@ -95,6 +102,8 @@ M365Tools\
 | `-ScoreOnly` | Runs only the Secure Score check and signs in asking for `SecurityEvents.Read.All` alone. Fast, and the fewest permissions. Leave it out to run all of Maester's tests. |
 | `-BrandingFile`, `-PreparedBy`, `-PreparedFor` | Your name, cover picture and colour, as in [section 7](#7-write-the-word-documents) |
 | `-Audience` | Which documents to write: `Executive`, `Technical`, `Implementation`, `Findings` |
+| `-Service` | Which services a full run signs in to. Default `All`: Graph, Azure, ExchangeOnline, SecurityCompliance, Teams, SharePointOnline, Dataverse. Name one or more to sign in to those only (`-Service Graph, SharePoint`; `Exchange` and `SharePoint` are accepted as short names). Graph is always included. Each service opens its own sign-in; one that cannot be connected is reported, its checks are skipped, and the run carries on. Ignored with `-ScoreOnly` |
+| `-SharePointClientId` | The client ID of the Entra app registration PnP PowerShell signs in with. Without it SharePoint Online is left out. See [Register an application for PnP PowerShell](https://pnp.github.io/powershell/articles/registerapplication.html) |
 | `-SkipConnect` | Uses a session you already signed in, for example with your own app registration |
 | `-SkipInstall` | Does not install a missing module; stops and says what is missing |
 | `-Detailed` | Also shows every message Maester and the sign-in write. Without it you see five numbered steps and their results |
@@ -139,10 +148,10 @@ that cannot be read shows as "Not connected" or "Not authorized" with the reason
 with made-up data. Whether Microsoft accepts the Azure session's token for the Defender API is the least certain
 part.*
 
-*Verified: the script ran from start to finish with `-ScoreOnly` on a Windows PC against a real test tenant, in a
-session that was already signed in, and wrote the results file and the three documents in under two minutes. Not yet
-verified: the sign-in window that asks for one permission, and the module install; both were already in place on
-that PC. The first load of the module took over a minute there; Maester's contributing guide suggests excluding the
+*Verified on a Windows PC against a real test tenant (2026-12-08): the script signed in and ran with `-ScoreOnly`
+(101 seconds, three documents), then a full run of Maester's checks with Microsoft Graph only (438 seconds, four
+documents, the comparison with the earlier run found by itself). Not yet verified: a full run that signs in to every
+service, which is the default since that test; the module installs; SharePoint Online through `-SharePointClientId`. The first load of the module took over a minute there; Maester's contributing guide suggests excluding the
 clone's folder from antivirus scanning when loading is slow.*
 
 The rest of this page explains each step, for when you want to do them one at a time.
@@ -460,8 +469,9 @@ How the pack and this fork meet otherwise:
 | Secure Score figures match the Defender portal | Verified against one real tenant: the scored actions add up to the score, the category percentages match, and the number of open actions matches |
 | Unit tests | Pass on Linux, Windows and macOS in this repository's checks for everything merged |
 | Word documents | Schema-valid; render in LibreOffice. Not opened in Microsoft Word yet |
-| A full run: load the fork, `Invoke-Maester`, `Export-MtWordReport` | Verified with the run script and `-ScoreOnly` against a real test tenant on a Windows PC. A run of all of Maester's tests through the script is not done yet |
-| The script's own sign-in and module install | Not done yet; both were already in place for the verified run |
+| A full run: load the fork, `Invoke-Maester`, `Export-MtWordReport` | Verified with the run script against a real test tenant on a Windows PC, with `-ScoreOnly` and with all of Maester's tests (Microsoft Graph only) |
+| The script's own sign-in | Verified for Microsoft Graph. Signing in to every service (the default for a full run) is not done yet |
+| Module installs by the script | Not done yet; the modules were already in place for the verified runs |
 | Azure secure score and Defender for Endpoint scores (`-IncludeAzureScore`, `-IncludeDefenderScore`) | Not done yet against any tenant. Unit tests with made-up data only |
 | Loading the fork by path and signing in on a real PC | Done once on a test tenant, for the Copilot readiness pack |
 | Sign-in with an app registration | Not done yet |

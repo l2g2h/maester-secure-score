@@ -48,6 +48,19 @@
 .PARAMETER PreparedFor
     The organization the report is for, shown on the cover. By default the tenant name.
 
+.PARAMETER Service
+    Which services a full run signs in to. The default is All: Microsoft Graph, Azure, Exchange Online, Security &
+    Compliance, Microsoft Teams, SharePoint Online and Dataverse, so that as few checks as possible are skipped. Name
+    one or more to sign in to those only, for example -Service Graph, SharePointOnline. Graph is always included.
+    Each service opens its own sign-in. A service that cannot be connected is reported and the run carries on; its
+    checks show as skipped. SharePoint Online also needs -SharePointClientId. Ignored with -ScoreOnly, which needs
+    Microsoft Graph only.
+
+.PARAMETER SharePointClientId
+    The client ID of the Entra app registration that PnP PowerShell uses to sign in to SharePoint Online. Without it
+    SharePoint Online is left out and its checks are skipped. See
+    https://pnp.github.io/powershell/articles/registerapplication.html
+
 .PARAMETER SkipConnect
     Does not sign in. Use it when the session is already connected with SecurityEvents.Read.All, for example
     with your own app registration through Connect-MgGraph.
@@ -118,6 +131,11 @@ param(
 
     [string] $PreparedFor,
 
+    [ValidateSet('All', 'Graph', 'Azure', 'ExchangeOnline', 'Exchange', 'SecurityCompliance', 'Teams', 'SharePointOnline', 'SharePoint', 'Dataverse')]
+    [string[]] $Service = @('All'),
+
+    [string] $SharePointClientId,
+
     [switch] $SkipConnect,
 
     [switch] $SkipInstall,
@@ -144,6 +162,24 @@ if ($Quiet) { Write-Verbose 'The script is quiet by default; -Quiet is no longer
 $requiredScope = 'SecurityEvents.Read.All'
 $graphModule = 'Microsoft.Graph.Authentication'
 $graphModuleVersion = [version]'2.27.0'
+
+# The services of a full run, in Maester's own names. All stands for every service Connect-Maester counts as All.
+$allServices = @('Graph', 'Azure', 'ExchangeOnline', 'SecurityCompliance', 'Teams', 'SharePointOnline', 'Dataverse')
+$alias = @{ Exchange = 'ExchangeOnline'; SharePoint = 'SharePointOnline' }
+$services = if ($ScoreOnly) { @('Graph') } elseif ($Service -contains 'All') { $allServices } else {
+    @('Graph') + @($Service | ForEach-Object { if ($alias.ContainsKey($_)) { $alias[$_] } else { $_ } }) | Select-Object -Unique
+}
+$services = @($services)
+if ($ScoreOnly -and $PSBoundParameters.ContainsKey('Service')) { Write-Verbose '-Service is ignored with -ScoreOnly: the Secure Score needs Microsoft Graph only.' }
+# The PowerShell module each service signs in with.
+$serviceModule = [ordered]@{
+    Azure              = 'Az.Accounts'
+    Dataverse          = 'Az.Accounts'
+    ExchangeOnline     = 'ExchangeOnlineManagement'
+    SecurityCompliance = 'ExchangeOnlineManagement'
+    Teams              = 'MicrosoftTeams'
+    SharePointOnline   = 'PnP.PowerShell'
+}
 
 function Write-Step {
     param([int] $Number, [string] $Text)
@@ -188,6 +224,24 @@ if ($needsAzure) {
     Write-Note "Az.Accounts $($azModule.Version)"
 }
 
+# The modules of the other services a full run signs in to. A module that cannot be installed does not stop the run.
+if (-not $ScoreOnly -and -not $SkipConnect) {
+    $wanted = @($services | Where-Object { $serviceModule.Contains($_) } | Where-Object { $_ -ne 'SharePointOnline' -or $SharePointClientId } | ForEach-Object { $serviceModule[$_] } | Select-Object -Unique)
+    foreach ($name in $wanted) {
+        $found = Get-Module -ListAvailable -Name $name | Sort-Object -Property Version -Descending | Select-Object -First 1
+        if (-not $found -and -not $SkipInstall) {
+            Write-Note "$name is missing. Installing it for the current user from the PowerShell Gallery."
+            try {
+                Install-Module -Name $name -Scope CurrentUser -Force -AllowClobber
+                $found = Get-Module -ListAvailable -Name $name | Sort-Object -Property Version -Descending | Select-Object -First 1
+            } catch {
+                Write-Warning "$name could not be installed: $($_.Exception.Message) The checks that need it will be skipped."
+            }
+        }
+        if ($found) { Write-Note "$name $($found.Version)" } else { Write-Note "$name is not installed; the checks that need it will be skipped. Install it with: Install-Module $name -Scope CurrentUser" }
+    }
+}
+
 # ---- 2. Load Maester from this clone
 Write-Step 2 'Loading Maester from this fork'
 $manifest = Join-Path -Path $PSScriptRoot -ChildPath 'powershell/Maester.psd1'
@@ -199,22 +253,39 @@ if (-not (Get-Command -Name Export-MtWordReport -ErrorAction SilentlyContinue)) 
 Write-Note "Maester $((Get-Module Maester).Version) from $PSScriptRoot"
 
 # ---- 3. Sign in
-Write-Step 3 'Signing in to Microsoft Graph'
+Write-Step 3 $(if ($ScoreOnly -or $services.Count -eq 1) { 'Signing in to Microsoft Graph' } else { "Signing in to $($services.Count) services" })
 $hasScope = { $context = Get-MgContext; [bool]($context -and ($context.Scopes -contains $requiredScope -or $context.Scopes -contains 'SecurityEvents.ReadWrite.All')) }
 if ($SkipConnect) {
     Write-Note 'Skipped: using the session that is already connected.'
-} elseif (& $hasScope) {
-    Write-Note "Already signed in as $((Get-MgContext).Account) with $requiredScope."
-} else {
-    Write-Note 'A sign-in window opens.'
-    Write-Note 'An account that is not an administrator may see "Need admin approval"; an administrator then has to consent once.'
-    if ($ScoreOnly) {
+} elseif ($ScoreOnly) {
+    if (& $hasScope) {
+        Write-Note "Already signed in as $((Get-MgContext).Account) with $requiredScope."
+    } else {
+        Write-Note 'A sign-in window opens.'
+        Write-Note 'An account that is not an administrator may see "Need admin approval"; an administrator then has to consent once.'
         # Only what the Secure Score needs, so a low-privilege account has less to get approved.
         Write-Note "Asking for $requiredScope only."
         Connect-MgGraph -Scopes $requiredScope -NoWelcome -Verbose:$detail
-    } else {
-        Write-Note "Asking for Maester's read permissions plus $requiredScope."
-        Connect-Maester -IncludePreview -Verbose:$detail
+    }
+} else {
+    # A full run always goes through Connect-Maester, so a session left by an earlier score-only run is topped up
+    # with the permissions the checks need instead of being reused as it is.
+    Write-Note "Services: $($services -join ', '). Each one opens its own sign-in; -Service names fewer."
+    Write-Note 'An account that is not an administrator may see "Need admin approval"; an administrator then has to consent once.'
+    if ($services -contains 'SharePointOnline' -and -not $SharePointClientId) {
+        Write-Note 'SharePoint Online is left out: it needs -SharePointClientId (the PnP PowerShell app registration). Its checks will be skipped.'
+    }
+    $connect = @{ Service = $services; IncludePreview = $true; Verbose = $detail }
+    if ($SharePointClientId) { $connect.SharePointClientId = $SharePointClientId }
+    # One service that cannot be connected must not stop the run: Maester reports it and skips its checks.
+    try { Connect-Maester @connect -ErrorAction Continue } catch { Write-Warning "Signing in did not finish for every service: $($_.Exception.Message) The run carries on with what is connected." }
+    $context = Get-MgContext
+    if ($context) {
+        $missing = @(Get-MtGraphScope -IncludePreview | Where-Object { $context.Scopes -notcontains $_ })
+        if ($missing.Count -gt 0) {
+            Write-Warning "The Microsoft Graph session lacks $($missing.Count) of the permissions Maester asks for, so some checks will be skipped or fail to read. -Detailed lists them."
+            Write-Verbose "Missing Microsoft Graph permissions: $($missing -join ', ')"
+        }
     }
 }
 if ($needsAzure) {

@@ -494,6 +494,24 @@
             }
         }
 
+        It 'tells two runs of the same day apart by their time' {
+            $earlier = Get-FakeResult
+            $earlier | Add-Member -NotePropertyName TenantId -NotePropertyValue $script:FakeTenantId
+            $earlier | Add-Member -NotePropertyName ExecutedAt -NotePropertyValue '2026-11-03T08:36:57'
+            $path = Join-Path $script:Folder "sameday-$([guid]::NewGuid().ToString('N')).json"
+            # Written by hand so the time stays text, as in a results file read back from disk.
+            $json = ($earlier | ConvertTo-Json -Depth 5)
+            Set-Content -LiteralPath $path -Value $json
+            $current = Get-FakeResult
+            $current | Add-Member -NotePropertyName TenantId -NotePropertyValue $script:FakeTenantId
+            $current | Add-Member -NotePropertyName ExecutedAt -NotePropertyValue '2026-11-03T08:44:10'
+            $file = $current | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath $path
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Match 'Changes since 2026-11-03 \d{2}:\d{2}'
+            $text | Should -Not -Match 'compares the run of 2026-11-03 with the run of 2026-11-03\.'
+        }
+
         It 'opens the technical action list with the score then and now' {
             $file = Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath (Save-FakeEarlierRun)
             $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
