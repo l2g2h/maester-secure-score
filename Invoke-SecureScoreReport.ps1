@@ -61,6 +61,15 @@
     SharePoint Online is left out and its checks are skipped. See
     https://pnp.github.io/powershell/articles/registerapplication.html
 
+.PARAMETER GraphClientId
+    The client ID of your own Entra app registration for the Microsoft Graph sign-in of a full run, in place of
+    Microsoft's shared "Microsoft Graph Command Line Tools" application. An administrator can approve such an
+    application's permissions once in the portal, so an account that is not an administrator does not see "Need admin
+    approval". Give -TenantId with it. See SECURE-SCORE-GUIDE.md, section 5.
+
+.PARAMETER TenantId
+    The tenant to sign in to, as an ID or a domain name. Needed with -GraphClientId.
+
 .PARAMETER SkipConnect
     Does not sign in. Use it when the session is already connected with SecurityEvents.Read.All, for example
     with your own app registration through Connect-MgGraph.
@@ -135,6 +144,10 @@ param(
     [string[]] $Service = @('All'),
 
     [string] $SharePointClientId,
+
+    [string] $GraphClientId,
+
+    [string] $TenantId,
 
     [switch] $SkipConnect,
 
@@ -278,13 +291,17 @@ if ($SkipConnect) {
     # Microsoft Graph signs in first and on its own. Az.Accounts and PnP.PowerShell carry their own copies of the
     # sign-in library Graph uses; when one of them is loaded first in a PowerShell window, Connect-MgGraph fails
     # with "Method not found ... InteractiveBrowserCredential.AuthenticateAsync".
-    try { Connect-Maester -Service Graph -IncludePreview -Verbose:$detail -ErrorAction Continue } catch { Write-Warning "Microsoft Graph: $($_.Exception.Message)" }
+    $graphConnect = @{ Service = 'Graph'; IncludePreview = $true; Verbose = $detail }
+    if ($GraphClientId) { $graphConnect.GraphClientId = $GraphClientId; Write-Note "Microsoft Graph signs in through your own app registration ($GraphClientId)." }
+    if ($TenantId) { $graphConnect.TenantId = $TenantId }
+    try { Connect-Maester @graphConnect -ErrorAction Continue } catch { Write-Warning "Microsoft Graph: $($_.Exception.Message)" }
     if (-not (Get-MgContext)) {
         throw 'Microsoft Graph did not sign in, so the run cannot go on. If the message above says "Method not found", another module was loaded in this PowerShell window before Microsoft Graph: close the window, open a new PowerShell 7 window and run the script again before any other sign-in command.'
     }
     $others = @($services | Where-Object { $_ -ne 'Graph' })
     if ($others.Count -gt 0) {
         $connect = @{ Service = $others; Verbose = $detail }
+        if ($TenantId) { $connect.TenantId = $TenantId }
         if ($SharePointClientId -and $others -contains 'SharePointOnline') {
             $connect.SharePointClientId = $SharePointClientId
             # Without Graph in this second call Maester cannot work out the SharePoint admin address, so it is worked out here.

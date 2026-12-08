@@ -104,6 +104,7 @@ M365Tools\
 | `-Audience` | Which documents to write: `Executive`, `Technical`, `Implementation`, `Findings` |
 | `-Service` | Which services a full run signs in to. Default `All`: Graph, Azure, ExchangeOnline, SecurityCompliance, Teams, SharePointOnline, Dataverse. Name one or more to sign in to those only (`-Service Graph, SharePoint`; `Exchange` and `SharePoint` are accepted as short names). Graph is always included. Each service opens its own sign-in; one that cannot be connected is reported, its checks are skipped, and the run carries on. Ignored with `-ScoreOnly` |
 | `-SharePointClientId` | The client ID of the Entra app registration PnP PowerShell signs in with. Without it SharePoint Online is left out. See [Register an application for PnP PowerShell](https://pnp.github.io/powershell/articles/registerapplication.html) |
+| `-GraphClientId`, `-TenantId` | Sign in to Microsoft Graph through your own app registration instead of Microsoft's shared one, so an administrator can approve its permissions once in the portal ([section 5](#5-sign-in)) |
 | `-SkipConnect` | Uses a session you already signed in, for example with your own app registration |
 | `-SkipInstall` | Does not install a missing module; stops and says what is missing |
 | `-Detailed` | Also shows every message Maester and the sign-in write. Without it you see five numbered steps and their results |
@@ -290,6 +291,12 @@ When the account that runs the assessment is not an administrator, the first sig
 saying it "needs permission to access resources in your organization that only an admin can grant". The page offers
 "Have an admin account? Sign in with that account" and "Return to the application without granting consent".
 
+![The "Need admin approval" page for Microsoft Graph Command Line Tools](docs/images/need-admin-approval.png)
+
+There are two ways to deal with it. Both need a Global Administrator once per tenant.
+
+**Way 1: approve Microsoft's shared application for the assessment account, with a command.**
+
 This is expected. The checks read through Microsoft's own Graph PowerShell sign-in application, and most of the
 permissions they ask for can only be approved by an administrator. An administrator who signed in earlier approved
 them for that administrator alone, not for the assessment account. Do not sign in with the admin account on that
@@ -332,6 +339,30 @@ Disconnect-MgGraph | Out-Null
 To approve for every user in the tenant instead, use `consentType = 'AllPrincipals'` and leave `principalId` out.
 To take the approval away again: Entra admin center > Entra ID > Enterprise applications > Microsoft Graph Command
 Line Tools > Permissions > User consent, and revoke the entry for the account.
+
+*Not yet verified against a tenant.*
+
+**Way 2: your own app registration, set up in the portal, with no command.** The tenant gets an application of its
+own that holds exactly the permissions the checks read with. An administrator approves it with one button, and it can
+be limited to the assessment account. It can be the same registration PnP PowerShell uses for SharePoint Online.
+
+1. [Entra admin center](https://entra.microsoft.com) > Entra ID > App registrations > New registration (or open the
+   PnP PowerShell registration). Note the **Application (client) ID** and the **Directory (tenant) ID**.
+2. Manage > Authentication > add the platform "Mobile and desktop applications" with the redirect URI
+   `http://localhost`, when it is not there yet.
+3. Manage > API permissions > Add a permission > Microsoft Graph > Delegated permissions, and add each permission
+   this command lists (35 at the time of writing, all read-only):
+   ```powershell
+   Import-Module "$HOME\M365Tools\repos\maester-secure-score\powershell\Maester.psd1" -Force
+   Get-MtGraphScope -IncludePreview
+   ```
+4. Press **Grant admin consent** and confirm.
+5. Optional, to limit who can use it: Entra ID > Enterprise applications > the application > Properties > set
+   "Assignment required?" to Yes, then Users and groups > add the assessment account.
+6. Run with the two IDs:
+   ```powershell
+   & "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -GraphClientId '<client ID>' -TenantId '<tenant ID>' -SharePointClientId '<client ID>'
+   ```
 
 *Not yet verified against a tenant.*
 
