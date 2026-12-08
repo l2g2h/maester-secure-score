@@ -39,17 +39,17 @@
         'Microsoft Defender for Office 365' = @{
             Text        = 'Phishing is a common first step of an attack. In 2022 Microsoft described a phishing campaign that tried to reach more than 10,000 organizations, took over sign-in sessions even where multifactor authentication was on, and then used the victims'' mailboxes for payment fraud.'
             SourceTitle = 'Microsoft, July 2022'
-            SourceUrl   = 'https://www.microsoft.com/en-us/security/blog/2022/07/12/from-cookie-theft-to-bec-attackers-use-aitm-phishing-sites-as-entry-point-to-further-financial-fraud/'
+            SourceUrl   = 'https://www.microsoft.com/security/blog/2022/07/12/from-cookie-theft-to-bec-attackers-use-aitm-phishing-sites-as-entry-point-to-further-financial-fraud/'
         }
         'Microsoft Entra ID'                = @{
             Text        = 'In January 2024 Microsoft reported that attackers got into one of its own test accounts by trying common passwords across many accounts. The account had no multifactor authentication, and the attackers went on to read the email of senior staff.'
             SourceTitle = 'Microsoft, January 2024'
-            SourceUrl   = 'https://www.microsoft.com/en-us/security/blog/2024/01/25/midnight-blizzard-guidance-for-responders-on-nation-state-attack/'
+            SourceUrl   = 'https://www.microsoft.com/security/blog/2024/01/25/midnight-blizzard-guidance-for-responders-on-nation-state-attack/'
         }
         'Exchange Online'                   = @{
             Text        = 'In 2021 Microsoft took apart a payment-fraud operation in which attackers, once inside a mailbox, added forwarding rules so that email about financial transactions was copied to them.'
             SourceTitle = 'Microsoft, June 2021'
-            SourceUrl   = 'https://www.microsoft.com/en-us/security/blog/?p=93600'
+            SourceUrl   = 'https://www.microsoft.com/security/blog/?p=93600'
         }
         'Microsoft Purview'                 = @{
             Text        = 'In 2023 a United States federal agency noticed an intrusion into its Exchange Online mailboxes because audit logging was on: the mailbox audit events showed access it did not expect. CISA and the FBI wrote that they knew of no other log that would have shown it.'
@@ -59,12 +59,12 @@
         'Microsoft Teams'                   = @{
             Text        = 'In 2023 Microsoft reported attackers who posed as technical support in Teams chats sent from other organizations'' tenants, to talk users into approving sign-in prompts. Microsoft counted fewer than 40 organizations affected.'
             SourceTitle = 'Microsoft, August 2023'
-            SourceUrl   = 'https://www.microsoft.com/en-us/security/blog/2023/08/02/midnight-blizzard-conducts-targeted-social-engineering-over-microsoft-teams/'
+            SourceUrl   = 'https://www.microsoft.com/security/blog/2023/08/02/midnight-blizzard-conducts-targeted-social-engineering-over-microsoft-teams/'
         }
         'SharePoint and OneDrive'           = @{
             Text        = 'Since 2024 Microsoft has reported phishing campaigns that share files from SharePoint, OneDrive or Dropbox, so that the lure arrives from a service people trust. The stolen sign-ins were used for further fraud by email.'
             SourceTitle = 'Microsoft, October 2024'
-            SourceUrl   = 'https://www.microsoft.com/en-us/security/blog/2024/10/08/file-hosting-services-misused-for-identity-phishing/'
+            SourceUrl   = 'https://www.microsoft.com/security/blog/2024/10/08/file-hosting-services-misused-for-identity-phishing/'
         }
     }
 

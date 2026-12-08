@@ -205,7 +205,7 @@
             # The only links are the sources of the "Why it matters" examples: none leads to a remediation page.
             $script:ExecutiveRels | Should -Not -Match 'example\.com'
             foreach ($target in [regex]::Matches($script:ExecutiveRels, 'Target="([^"]+)" TargetMode="External"')) {
-                $target.Groups[1].Value | Should -Match '^https://(www\.microsoft\.com/en-us/security/blog|www\.cisa\.gov)/'
+                $target.Groups[1].Value | Should -Match '^https://(www\.microsoft\.com/security/blog|www\.cisa\.gov)/'
             }
         }
 
