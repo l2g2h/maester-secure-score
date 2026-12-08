@@ -283,6 +283,58 @@ If the session does not hold the permission, the run still completes. It just ha
 `Connect-Maester -Service Graph, Azure -IncludePreview`. Without an Azure session those two show as "Not
 connected" and everything else works.
 
+### "Need admin approval" at the Microsoft Graph sign-in
+
+When the account that runs the assessment is not an administrator, the first sign-in window can show a page titled
+**Need admin approval**, naming the application **Microsoft Graph Command Line Tools** (Microsoft Corporation) and
+saying it "needs permission to access resources in your organization that only an admin can grant". The page offers
+"Have an admin account? Sign in with that account" and "Return to the application without granting consent".
+
+This is expected. The checks read through Microsoft's own Graph PowerShell sign-in application, and most of the
+permissions they ask for can only be approved by an administrator. An administrator who signed in earlier approved
+them for that administrator alone, not for the assessment account. Do not sign in with the admin account on that
+page: the run would then use the admin account. Close the page, and have a Global Administrator approve the
+permissions for the assessment account once. After that the assessment account signs in without this page.
+
+The commands below approve Maester's read permissions (all of them read-only) for one account only, which is the
+narrowest approval that works. This is Microsoft's documented method for
+[granting delegated permissions with Microsoft Graph PowerShell](https://learn.microsoft.com/entra/identity/enterprise-apps/grant-admin-consent#grant-admin-consent-for-delegated-permissions-using-microsoft-graph-powershell),
+with `consentType` set to `Principal` (one user) instead of `AllPrincipals` (every user). Microsoft's page warns that
+a permission granted this way takes effect immediately, without a confirmation screen. An approval does not give the
+account any right it does not already hold through its roles; it only lets the sign-in application act for it.
+
+```powershell
+# Run once per tenant, signed in as a Global Administrator. Set the account that will run the assessment.
+$assessmentAccount = 'assessment@contoso.onmicrosoft.com'
+
+Import-Module "$HOME\M365Tools\repos\maester-secure-score\powershell\Maester.psd1" -Force
+Connect-MgGraph -Scopes 'DelegatedPermissionGrant.ReadWrite.All', 'Application.Read.All', 'User.Read.All' -NoWelcome
+
+$scopes  = (Get-MtGraphScope -IncludePreview) -join ' '
+$tool    = (Invoke-MgGraphRequest -Uri "v1.0/servicePrincipals?`$filter=appId eq '14d82eec-204b-4c2f-b7e8-296a70dab67e'" -OutputType PSObject).value[0]
+$graph   = (Invoke-MgGraphRequest -Uri "v1.0/servicePrincipals?`$filter=appId eq '00000003-0000-0000-c000-000000000000'" -OutputType PSObject).value[0]
+$user    = Invoke-MgGraphRequest -Uri "v1.0/users/$assessmentAccount" -OutputType PSObject
+$current = (Invoke-MgGraphRequest -Uri "v1.0/oauth2PermissionGrants?`$filter=clientId eq '$($tool.id)' and principalId eq '$($user.id)'" -OutputType PSObject).value |
+    Where-Object { $_.resourceId -eq $graph.id } | Select-Object -First 1
+
+if ($current) {
+    $all = @(($current.scope -split ' ') + ($scopes -split ' ') | Where-Object { $_ } | Select-Object -Unique) -join ' '
+    Invoke-MgGraphRequest -Method PATCH -Uri "v1.0/oauth2PermissionGrants/$($current.id)" -Body @{ scope = $all }
+} else {
+    Invoke-MgGraphRequest -Method POST -Uri 'v1.0/oauth2PermissionGrants' -Body @{
+        clientId = $tool.id; consentType = 'Principal'; principalId = $user.id; resourceId = $graph.id; scope = $scopes
+    }
+}
+Disconnect-MgGraph | Out-Null
+"Approved $(($scopes -split ' ').Count) read permissions for $assessmentAccount."
+```
+
+To approve for every user in the tenant instead, use `consentType = 'AllPrincipals'` and leave `principalId` out.
+To take the approval away again: Entra admin center > Entra ID > Enterprise applications > Microsoft Graph Command
+Line Tools > Permissions > User consent, and revoke the entry for the account.
+
+*Not yet verified against a tenant.*
+
 ## 6. Run Maester
 
 *Not yet verified end to end.*

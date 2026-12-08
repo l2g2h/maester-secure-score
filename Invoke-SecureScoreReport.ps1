@@ -271,7 +271,7 @@ if ($SkipConnect) {
     # A full run always goes through Connect-Maester, so a session left by an earlier score-only run is topped up
     # with the permissions the checks need instead of being reused as it is.
     Write-Note "Services: $($services -join ', '). Each one opens its own sign-in; -Service names fewer."
-    Write-Note 'An account that is not an administrator may see "Need admin approval"; an administrator then has to consent once.'
+    Write-Note 'An account that is not an administrator may see "Need admin approval": close that page; an administrator approves the permissions once. The steps are in SECURE-SCORE-GUIDE.md, section 5.'
     if ($services -contains 'SharePointOnline' -and -not $SharePointClientId) {
         Write-Note 'SharePoint Online is left out: it needs -SharePointClientId (the PnP PowerShell app registration). Its checks will be skipped.'
     }
