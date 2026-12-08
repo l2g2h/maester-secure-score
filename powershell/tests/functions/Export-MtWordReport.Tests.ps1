@@ -297,6 +297,7 @@
             $text | Should -Match 'Source: Microsoft, January 2024'
             $links | Should -Match 'midnight-blizzard-guidance-for-responders'
             $text | Should -Match 'They are not findings in this tenant'
+            $text | Should -Not -Match 'Grouping by product area is this report'
         }
 
         It 'has a source address and a review date for every recorded note' {

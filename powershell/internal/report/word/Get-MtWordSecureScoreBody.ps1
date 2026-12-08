@@ -311,7 +311,6 @@
             [void]$xml.Append((Get-MtWordParagraph -Text 'The open actions fall into the product areas below. Each row is a candidate project, ordered by how much of the score it would recover. The gain is the share of the maximum score those actions are worth.'))
             [void]$xml.Append((Get-MtWordTable -Header 'Project', 'Open actions', 'Score gain', 'Why it matters' -Row $projectRows -Width 2500, 1100, 1400, 4360))
             [void]$xml.Append((& $note 'The threats are the labels Microsoft attaches to each action. The examples are public incidents of the kind these settings guard against, each with its source. They are not findings in this tenant, and no single setting would have stopped them.'))
-            [void]$xml.Append((& $note "Grouping by product area is this report's convention. Microsoft assigns each action to a product; the project names are ours."))
         }
 
         # ---- Top ten
