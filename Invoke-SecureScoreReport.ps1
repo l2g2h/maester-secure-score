@@ -298,19 +298,27 @@ if ($SkipConnect) {
     if (-not (Get-MgContext)) {
         throw 'Microsoft Graph did not sign in, so the run cannot go on. If the message above says "Method not found", another module was loaded in this PowerShell window before Microsoft Graph: close the window, open a new PowerShell 7 window and run the script again before any other sign-in command.'
     }
-    $others = @($services | Where-Object { $_ -ne 'Graph' })
+    # SharePoint Online comes second, before the remaining services. PnP.PowerShell also clashes with the sign-in
+    # libraries of the Azure, Exchange Online and Teams modules: loaded after them, Connect-PnPOnline fails with
+    # "Method not found ... PnP.Framework.AuthenticationManager".
+    if ($services -contains 'SharePointOnline' -and $SharePointClientId) {
+        $sharePoint = @{ Service = 'SharePointOnline'; SharePointClientId = $SharePointClientId; Verbose = $detail }
+        if ($TenantId) { $sharePoint.TenantId = $TenantId }
+        # Without Graph in this call Maester cannot work out the SharePoint admin address, so it is worked out here.
+        try {
+            $initial = @((Invoke-MgGraphRequest -Uri 'v1.0/domains?$select=id,isInitial' -OutputType PSObject).value | Where-Object { $_.isInitial }) | Select-Object -First 1
+            if ($initial) { $sharePoint.SharePointAdminUrl = "https://$((([string]$initial.id) -split '\.')[0])-admin.sharepoint.com" }
+        } catch { Write-Verbose "The SharePoint admin address could not be worked out: $($_.Exception.Message)" }
+        if ($sharePoint.ContainsKey('SharePointAdminUrl')) {
+            try { Connect-Maester @sharePoint -ErrorAction Continue } catch { Write-Warning "SharePoint Online: $($_.Exception.Message) Its checks will be skipped." }
+        } else {
+            Write-Warning 'The SharePoint admin address could not be worked out from the tenant, so SharePoint Online is left out.'
+        }
+    }
+    $others = @($services | Where-Object { $_ -notin 'Graph', 'SharePointOnline' })
     if ($others.Count -gt 0) {
         $connect = @{ Service = $others; Verbose = $detail }
         if ($TenantId) { $connect.TenantId = $TenantId }
-        if ($SharePointClientId -and $others -contains 'SharePointOnline') {
-            $connect.SharePointClientId = $SharePointClientId
-            # Without Graph in this second call Maester cannot work out the SharePoint admin address, so it is worked out here.
-            try {
-                $initial = @((Invoke-MgGraphRequest -Uri 'v1.0/domains?$select=id,isInitial' -OutputType PSObject).value | Where-Object { $_.isInitial }) | Select-Object -First 1
-                if ($initial) { $connect.SharePointAdminUrl = "https://$((([string]$initial.id) -split '\.')[0])-admin.sharepoint.com" }
-            } catch { Write-Verbose "The SharePoint admin address could not be worked out: $($_.Exception.Message)" }
-            if (-not $connect.ContainsKey('SharePointAdminUrl')) { Write-Warning 'The SharePoint admin address could not be worked out from the tenant, so SharePoint Online is left out.' }
-        }
         # One service that cannot be connected must not stop the run: Maester reports it and skips its checks.
         try { Connect-Maester @connect -ErrorAction Continue } catch { Write-Warning "Signing in did not finish for every service: $($_.Exception.Message) The run carries on with what is connected." }
     }
