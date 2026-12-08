@@ -61,6 +61,13 @@
         if ([string]$value -match '^\d{4}-\d{2}-\d{2}') { return ([string]$value).Substring(0, 10) }
         ''
     }
+    # The time of day of a run, used only when both runs are of the same day.
+    $clock = {
+        param($value)
+        if ($value -is [datetime]) { return $value.ToUniversalTime().ToString('HH:mm') + ' UTC' }
+        if ([string]$value -match '^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2})') { return $Matches[1] }
+        ''
+    }
     $green = '2E7D32'; $red = 'C00000'
     $changeCell = { param([double] $value) & $cell (& $signed $value) -Bold -Color $(if ($value -gt 0) { $green } elseif ($value -lt 0) { $red } else { '' }) }
 
@@ -76,6 +83,12 @@
     if (-not $beforeDay -and $before) { $beforeDay = & $day (& $read $before 'CreatedAt') }
     $nowDay = & $day (& $read $MaesterResults 'ExecutedAt')
     if (-not $nowDay -and $now) { $nowDay = & $day (& $read $now 'CreatedAt') }
+
+    # Two runs of the same day are told apart by their time.
+    if ($beforeDay -and $beforeDay -eq $nowDay) {
+        $beforeClock = & $clock (& $read $Previous 'ExecutedAt'); $nowClock = & $clock (& $read $MaesterResults 'ExecutedAt')
+        if ($beforeClock -and $nowClock -and $beforeClock -ne $nowClock) { $beforeDay = "$beforeDay $beforeClock"; $nowDay = "$nowDay $nowClock" }
+    }
 
     $xml = [System.Text.StringBuilder]::new()
     $any = $false

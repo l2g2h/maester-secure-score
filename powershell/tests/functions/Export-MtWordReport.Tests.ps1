@@ -526,6 +526,35 @@
             }
         }
 
+        It 'tells two runs of the same day apart by their time' {
+            $earlier = Get-FakeResult
+            $earlier | Add-Member -NotePropertyName TenantId -NotePropertyValue $script:FakeTenantId
+            $earlier | Add-Member -NotePropertyName ExecutedAt -NotePropertyValue '2026-11-03T08:36:57'
+            $path = Join-Path $script:Folder "sameday-$([guid]::NewGuid().ToString('N')).json"
+            # Written by hand so the time stays text, as in a results file read back from disk.
+            $json = ($earlier | ConvertTo-Json -Depth 5)
+            Set-Content -LiteralPath $path -Value $json
+            $current = Get-FakeResult
+            $current | Add-Member -NotePropertyName TenantId -NotePropertyValue $script:FakeTenantId
+            $current | Add-Member -NotePropertyName ExecutedAt -NotePropertyValue '2026-11-03T08:44:10'
+            $file = $current | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath $path
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Match 'Changes since 2026-11-03 \d{2}:\d{2}'
+            $text | Should -Not -Match 'compares the run of 2026-11-03 with the run of 2026-11-03\.'
+        }
+
+        It 'writes the documents without the comparison when the earlier file is not a results file' {
+            $bad = Join-Path $script:Folder "bad-$([guid]::NewGuid().ToString('N')).json"
+            Set-Content -LiteralPath $bad -Value 'not json {'
+            $warnings = @()
+            $files = @(Get-FakeResult | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath $bad -WarningVariable warnings -WarningAction SilentlyContinue)
+
+            $files.Count | Should -Be 1
+            ($warnings -join ' ') | Should -Match 'could not be read as a results file'
+            (Get-DocxPart -Path $files[0].FullName -Part 'word/document.xml') | Should -Not -Match 'Changes since'
+        }
+
         It 'opens the technical action list with the score then and now' {
             $file = Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath (Save-FakeEarlierRun)
             $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'

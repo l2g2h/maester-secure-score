@@ -29,7 +29,14 @@ git -C $repo checkout main; git -C $repo pull
 & "$repo\Invoke-SecureScoreReport.ps1" -ScoreOnly -DisableTelemetry
 
 # Everything: all of Maester's checks plus Secure Score; adds the "Maester findings" document.
+# Signs in to every service (Graph, Azure, Exchange Online, Security & Compliance, Teams, SharePoint Online, Dataverse).
 & "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry
+
+# The same, signing in to the named services only (Graph is always included).
+& "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -Service Graph, ExchangeOnline
+
+# SharePoint Online needs the client ID of your PnP PowerShell app registration.
+& "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -SharePointClientId '<client ID>'
 
 # Also the Azure secure score and the Defender for Endpoint scores (HTML report only; not yet run against a tenant).
 & "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -IncludeAzureScore -IncludeDefenderScore
@@ -95,6 +102,9 @@ M365Tools\
 | `-ScoreOnly` | Runs only the Secure Score check and signs in asking for `SecurityEvents.Read.All` alone. Fast, and the fewest permissions. Leave it out to run all of Maester's tests. |
 | `-BrandingFile`, `-PreparedBy`, `-PreparedFor` | Your name, cover picture and colour, as in [section 7](#7-write-the-word-documents) |
 | `-Audience` | Which documents to write: `Executive`, `Technical`, `Implementation`, `Findings` |
+| `-Service` | Which services a full run signs in to. Default `All`: Graph, Azure, ExchangeOnline, SecurityCompliance, Teams, SharePointOnline, Dataverse. Name one or more to sign in to those only (`-Service Graph, SharePoint`; `Exchange` and `SharePoint` are accepted as short names). Graph is always included. Each service opens its own sign-in; one that cannot be connected is reported, its checks are skipped, and the run carries on. Ignored with `-ScoreOnly` |
+| `-SharePointClientId` | The client ID of the Entra app registration PnP PowerShell signs in with. Without it SharePoint Online is left out. See [Register an application for PnP PowerShell](https://pnp.github.io/powershell/articles/registerapplication.html) |
+| `-GraphClientId`, `-TenantId` | Sign in to Microsoft Graph through your own app registration instead of Microsoft's shared one, so an administrator can approve its permissions once in the portal ([section 5](#5-sign-in)) |
 | `-SkipConnect` | Uses a session you already signed in, for example with your own app registration |
 | `-SkipInstall` | Does not install a missing module; stops and says what is missing |
 | `-Detailed` | Also shows every message Maester and the sign-in write. Without it you see five numbered steps and their results |
@@ -139,10 +149,26 @@ that cannot be read shows as "Not connected" or "Not authorized" with the reason
 with made-up data. Whether Microsoft accepts the Azure session's token for the Defender API is the least certain
 part.*
 
-*Verified: the script ran from start to finish with `-ScoreOnly` on a Windows PC against a real test tenant, in a
-session that was already signed in, and wrote the results file and the three documents in under two minutes. Not yet
-verified: the sign-in window that asks for one permission, and the module install; both were already in place on
-that PC. The first load of the module took over a minute there; Maester's contributing guide suggests excluding the
+*Verified on a Windows PC against a real test tenant (2026-12-08): the script signed in and ran with `-ScoreOnly`
+(101 seconds, three documents), then a full run of Maester's checks with Microsoft Graph only (438 seconds, four
+documents, the comparison with the earlier run found by itself), then a full run that signs in to every service
+(648 seconds; Graph, Azure, Exchange Online and Teams connected and 137 checks were skipped where the Graph-only run
+skipped 293). In that run Security & Compliance did not connect through the Windows sign-in window; the script now
+tries again through the browser, and that retry is not yet verified. Also not yet verified: the module installs,
+SharePoint Online through `-SharePointClientId`, and Dataverse.
+
+Run a full run in a new PowerShell 7 window, before any other sign-in command. If Az.Accounts or PnP.PowerShell
+has already been used in the window, Microsoft Graph can fail to sign in with "Method not found ...
+InteractiveBrowserCredential.AuthenticateAsync"; the script signs in to Graph first for that reason and stops with
+this advice when Graph does not sign in.
+
+If the script warns that the services are signed in with different accounts, sign out first and run again, so the
+whole assessment is read as one account:
+
+```powershell
+Disconnect-MgGraph; Disconnect-AzAccount; Disconnect-ExchangeOnline -Confirm:$false
+```
+ The first load of the module took over a minute there; Maester's contributing guide suggests excluding the
 clone's folder from antivirus scanning when loading is slow.*
 
 The rest of this page explains each step, for when you want to do them one at a time.
@@ -257,6 +283,88 @@ If the session does not hold the permission, the run still completes. It just ha
 **For the Azure secure score and the Defender for Endpoint scores**, also connect to Azure:
 `Connect-Maester -Service Graph, Azure -IncludePreview`. Without an Azure session those two show as "Not
 connected" and everything else works.
+
+### "Need admin approval" at the Microsoft Graph sign-in
+
+When the account that runs the assessment is not an administrator, the first sign-in window can show a page titled
+**Need admin approval**, naming the application **Microsoft Graph Command Line Tools** (Microsoft Corporation) and
+saying it "needs permission to access resources in your organization that only an admin can grant". The page offers
+"Have an admin account? Sign in with that account" and "Return to the application without granting consent".
+
+![The "Need admin approval" page for Microsoft Graph Command Line Tools](docs/images/need-admin-approval.png)
+
+There are two ways to deal with it. Both need a Global Administrator once per tenant.
+
+**Way 1: approve Microsoft's shared application for the assessment account, with a command.**
+
+This is expected. The checks read through Microsoft's own Graph PowerShell sign-in application, and most of the
+permissions they ask for can only be approved by an administrator. An administrator who signed in earlier approved
+them for that administrator alone, not for the assessment account. Do not sign in with the admin account on that
+page: the run would then use the admin account. Close the page, and have a Global Administrator approve the
+permissions for the assessment account once. After that the assessment account signs in without this page.
+
+The commands below approve Maester's read permissions (all of them read-only) for one account only, which is the
+narrowest approval that works. This is Microsoft's documented method for
+[granting delegated permissions with Microsoft Graph PowerShell](https://learn.microsoft.com/entra/identity/enterprise-apps/grant-admin-consent#grant-admin-consent-for-delegated-permissions-using-microsoft-graph-powershell),
+with `consentType` set to `Principal` (one user) instead of `AllPrincipals` (every user). Microsoft's page warns that
+a permission granted this way takes effect immediately, without a confirmation screen. An approval does not give the
+account any right it does not already hold through its roles; it only lets the sign-in application act for it.
+
+```powershell
+# Run once per tenant, signed in as a Global Administrator. Set the account that will run the assessment.
+$assessmentAccount = 'assessment@contoso.onmicrosoft.com'
+
+Import-Module "$HOME\M365Tools\repos\maester-secure-score\powershell\Maester.psd1" -Force
+Connect-MgGraph -Scopes 'DelegatedPermissionGrant.ReadWrite.All', 'Application.Read.All', 'User.Read.All' -NoWelcome
+
+$scopes  = (Get-MtGraphScope -IncludePreview) -join ' '
+$tool    = (Invoke-MgGraphRequest -Uri "v1.0/servicePrincipals?`$filter=appId eq '14d82eec-204b-4c2f-b7e8-296a70dab67e'" -OutputType PSObject).value[0]
+$graph   = (Invoke-MgGraphRequest -Uri "v1.0/servicePrincipals?`$filter=appId eq '00000003-0000-0000-c000-000000000000'" -OutputType PSObject).value[0]
+$user    = Invoke-MgGraphRequest -Uri "v1.0/users/$assessmentAccount" -OutputType PSObject
+$current = (Invoke-MgGraphRequest -Uri "v1.0/oauth2PermissionGrants?`$filter=clientId eq '$($tool.id)' and principalId eq '$($user.id)'" -OutputType PSObject).value |
+    Where-Object { $_.resourceId -eq $graph.id } | Select-Object -First 1
+
+if ($current) {
+    $all = @(($current.scope -split ' ') + ($scopes -split ' ') | Where-Object { $_ } | Select-Object -Unique) -join ' '
+    Invoke-MgGraphRequest -Method PATCH -Uri "v1.0/oauth2PermissionGrants/$($current.id)" -Body @{ scope = $all }
+} else {
+    Invoke-MgGraphRequest -Method POST -Uri 'v1.0/oauth2PermissionGrants' -Body @{
+        clientId = $tool.id; consentType = 'Principal'; principalId = $user.id; resourceId = $graph.id; scope = $scopes
+    }
+}
+Disconnect-MgGraph | Out-Null
+"Approved $(($scopes -split ' ').Count) read permissions for $assessmentAccount."
+```
+
+To approve for every user in the tenant instead, use `consentType = 'AllPrincipals'` and leave `principalId` out.
+To take the approval away again: Entra admin center > Entra ID > Enterprise applications > Microsoft Graph Command
+Line Tools > Permissions > User consent, and revoke the entry for the account.
+
+*Not yet verified against a tenant.*
+
+**Way 2: your own app registration, set up in the portal, with no command.** The tenant gets an application of its
+own that holds exactly the permissions the checks read with. An administrator approves it with one button, and it can
+be limited to the assessment account. It can be the same registration PnP PowerShell uses for SharePoint Online.
+
+1. [Entra admin center](https://entra.microsoft.com) > Entra ID > App registrations > New registration (or open the
+   PnP PowerShell registration). Note the **Application (client) ID** and the **Directory (tenant) ID**.
+2. Manage > Authentication > add the platform "Mobile and desktop applications" with the redirect URI
+   `http://localhost`, when it is not there yet.
+3. Manage > API permissions > Add a permission > Microsoft Graph > Delegated permissions, and add each permission
+   this command lists (35 at the time of writing, all read-only):
+   ```powershell
+   Import-Module "$HOME\M365Tools\repos\maester-secure-score\powershell\Maester.psd1" -Force
+   Get-MtGraphScope -IncludePreview
+   ```
+4. Press **Grant admin consent** and confirm.
+5. Optional, to limit who can use it: Entra ID > Enterprise applications > the application > Properties > set
+   "Assignment required?" to Yes, then Users and groups > add the assessment account.
+6. Run with the two IDs:
+   ```powershell
+   & "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -GraphClientId '<client ID>' -TenantId '<tenant ID>' -SharePointClientId '<client ID>'
+   ```
+
+*Not yet verified against a tenant.*
 
 ## 6. Run Maester
 
@@ -461,8 +569,9 @@ How the pack and this fork meet otherwise:
 | Secure Score figures match the Defender portal | Verified against one real tenant: the scored actions add up to the score, the category percentages match, and the number of open actions matches |
 | Unit tests | Pass on Linux, Windows and macOS in this repository's checks for everything merged |
 | Word documents | Schema-valid; render in LibreOffice. Not opened in Microsoft Word yet |
-| A full run: load the fork, `Invoke-Maester`, `Export-MtWordReport` | Verified with the run script and `-ScoreOnly` against a real test tenant on a Windows PC. A run of all of Maester's tests through the script is not done yet |
-| The script's own sign-in and module install | Not done yet; both were already in place for the verified run |
+| A full run: load the fork, `Invoke-Maester`, `Export-MtWordReport` | Verified with the run script against a real test tenant on a Windows PC, with `-ScoreOnly` and with all of Maester's tests (Microsoft Graph only) |
+| The script's own sign-in | Verified for Microsoft Graph, Azure, Exchange Online and Teams. Security & Compliance (browser retry), SharePoint Online and Dataverse are not done yet |
+| Module installs by the script | Not done yet; the modules were already in place for the verified runs |
 | Azure secure score and Defender for Endpoint scores (`-IncludeAzureScore`, `-IncludeDefenderScore`) | Not done yet against any tenant. Unit tests with made-up data only |
 | Loading the fork by path and signing in on a real PC | Done once on a test tenant, for the Copilot readiness pack |
 | Sign-in with an app registration | Not done yet |
