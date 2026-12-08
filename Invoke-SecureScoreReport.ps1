@@ -275,10 +275,28 @@ if ($SkipConnect) {
     if ($services -contains 'SharePointOnline' -and -not $SharePointClientId) {
         Write-Note 'SharePoint Online is left out: it needs -SharePointClientId (the PnP PowerShell app registration). Its checks will be skipped.'
     }
-    $connect = @{ Service = $services; IncludePreview = $true; Verbose = $detail }
-    if ($SharePointClientId) { $connect.SharePointClientId = $SharePointClientId }
-    # One service that cannot be connected must not stop the run: Maester reports it and skips its checks.
-    try { Connect-Maester @connect -ErrorAction Continue } catch { Write-Warning "Signing in did not finish for every service: $($_.Exception.Message) The run carries on with what is connected." }
+    # Microsoft Graph signs in first and on its own. Az.Accounts and PnP.PowerShell carry their own copies of the
+    # sign-in library Graph uses; when one of them is loaded first in a PowerShell window, Connect-MgGraph fails
+    # with "Method not found ... InteractiveBrowserCredential.AuthenticateAsync".
+    try { Connect-Maester -Service Graph -IncludePreview -Verbose:$detail -ErrorAction Continue } catch { Write-Warning "Microsoft Graph: $($_.Exception.Message)" }
+    if (-not (Get-MgContext)) {
+        throw 'Microsoft Graph did not sign in, so the run cannot go on. If the message above says "Method not found", another module was loaded in this PowerShell window before Microsoft Graph: close the window, open a new PowerShell 7 window and run the script again before any other sign-in command.'
+    }
+    $others = @($services | Where-Object { $_ -ne 'Graph' })
+    if ($others.Count -gt 0) {
+        $connect = @{ Service = $others; Verbose = $detail }
+        if ($SharePointClientId -and $others -contains 'SharePointOnline') {
+            $connect.SharePointClientId = $SharePointClientId
+            # Without Graph in this second call Maester cannot work out the SharePoint admin address, so it is worked out here.
+            try {
+                $initial = @((Invoke-MgGraphRequest -Uri 'v1.0/domains?$select=id,isInitial' -OutputType PSObject).value | Where-Object { $_.isInitial }) | Select-Object -First 1
+                if ($initial) { $connect.SharePointAdminUrl = "https://$((([string]$initial.id) -split '\.')[0])-admin.sharepoint.com" }
+            } catch { Write-Verbose "The SharePoint admin address could not be worked out: $($_.Exception.Message)" }
+            if (-not $connect.ContainsKey('SharePointAdminUrl')) { Write-Warning 'The SharePoint admin address could not be worked out from the tenant, so SharePoint Online is left out.' }
+        }
+        # One service that cannot be connected must not stop the run: Maester reports it and skips its checks.
+        try { Connect-Maester @connect -ErrorAction Continue } catch { Write-Warning "Signing in did not finish for every service: $($_.Exception.Message) The run carries on with what is connected." }
+    }
     # Security & Compliance: the Windows sign-in window sometimes never opens ("Error Acquiring Token ... Operation
     # did not start in the allotted time"). The Exchange module can sign in through the browser instead.
     if ($services -contains 'SecurityCompliance' -and (Get-Command -Name Clear-MtExoCache -ErrorAction SilentlyContinue)) {

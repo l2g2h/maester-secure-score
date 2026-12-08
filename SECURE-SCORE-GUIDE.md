@@ -156,6 +156,11 @@ skipped 293). In that run Security & Compliance did not connect through the Wind
 tries again through the browser, and that retry is not yet verified. Also not yet verified: the module installs,
 SharePoint Online through `-SharePointClientId`, and Dataverse.
 
+Run a full run in a new PowerShell 7 window, before any other sign-in command. If Az.Accounts or PnP.PowerShell
+has already been used in the window, Microsoft Graph can fail to sign in with "Method not found ...
+InteractiveBrowserCredential.AuthenticateAsync"; the script signs in to Graph first for that reason and stops with
+this advice when Graph does not sign in.
+
 If the script warns that the services are signed in with different accounts, sign out first and run again, so the
 whole assessment is read as one account:
 
