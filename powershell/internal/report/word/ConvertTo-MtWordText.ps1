@@ -24,6 +24,6 @@
     )
 
     if ($null -eq $Text) { return '' }
-    $clean = [regex]::Replace([string]$Text, '[^\u0009\u000A\u000D -퟿-�]', '')
+    $clean = [regex]::Replace([string]$Text, '[^\u0009\u000A\u000D -\uD7FF\uE000-\uFFFD]', '')
     return [System.Security.SecurityElement]::Escape($clean)
 }
