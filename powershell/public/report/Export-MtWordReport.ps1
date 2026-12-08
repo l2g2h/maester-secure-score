@@ -87,7 +87,8 @@
     .PARAMETER CopilotResultsPath
         The results.json that the Copilot readiness pack's run script writes. With it the command also
         writes "Copilot readiness.docx": the counts per area, the points that need action, and one table per
-        area with what was checked, its status and what was found. It can be given on its own, without
+        area with what was checked, its status, what was found and, when the pack's rows carry one, the
+        recommendation. It can be given on its own, without
         results of a Maester run, to write only that document.
 
     .PARAMETER AccentColor
