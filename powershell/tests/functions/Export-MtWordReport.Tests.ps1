@@ -463,6 +463,123 @@
         }
     }
 
+    Context 'Changes since an earlier run' {
+        BeforeAll {
+            # The earlier run: one action had no points yet, one had more, Identity was lower, and two checks
+            # had the opposite result.
+            function Save-FakeEarlierRun {
+                param([string] $TenantId = $script:FakeTenantId, [switch] $ScoreOnly)
+                $earlier = if ($ScoreOnly) { Get-FakeResult } else { Get-FakeResultWithChecks }
+                $earlier | Add-Member -NotePropertyName TenantId -NotePropertyValue $TenantId
+                $earlier | Add-Member -NotePropertyName ExecutedAt -NotePropertyValue '2026-10-01T10:00:00Z' -Force
+                $score = $earlier.MicrosoftScores.SecureScore
+                $score.CurrentScore = 25; $score.Percentage = 41.67
+                ($score.Actions | Where-Object Id -eq 'FixLinks').Score = 0
+                ($score.Actions | Where-Object Id -eq 'FixLinks').Status = 'ToAddress'
+                ($score.Actions | Where-Object Id -eq 'FixMfa').Score = 5
+                ($score.Actions | Where-Object Id -eq 'FixMfa').Status = 'Partial'
+                ($score.Categories | Where-Object Category -eq 'Identity').Percentage = 50
+                if (-not $ScoreOnly) {
+                    ($earlier.Tests | Where-Object Id -eq 'MT.1001').Result = 'Passed'
+                    ($earlier.Tests | Where-Object Id -eq 'MT.1003').Result = 'Failed'
+                }
+                $path = Join-Path $script:Folder "earlier-$([guid]::NewGuid().ToString('N')).json"
+                $earlier | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $path
+                $path
+            }
+            function Get-FakeCurrentRun {
+                $result = Get-FakeResultWithChecks
+                $result | Add-Member -NotePropertyName TenantId -NotePropertyValue $script:FakeTenantId
+                $result
+            }
+        }
+
+        It 'opens the technical action list with the score then and now' {
+            $file = Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath (Save-FakeEarlierRun)
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Match 'Changes since 2026-10-01'
+            $text | Should -Match 'was 41\.67% \(25 of 60 points\) and is now 50% \(30 of 60 points\): up 8\.33 percentage points'
+            $text.IndexOf('Changes since 2026-10-01') | Should -BeLessThan $text.IndexOf('How to read this list')
+        }
+
+        It 'lists the actions that gained points and those that lost points' {
+            $file = Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath (Save-FakeEarlierRun)
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+            $changes = $text.Substring(0, $text.IndexOf('How to read this list'))
+
+            $changes | Should -Match 'Actions that gained points: 1'
+            $changes | Should -Match 'Actions that lost points: 1'
+            $changes.IndexOf('Create Safe Links policies') | Should -BeLessThan $changes.IndexOf('Actions that lost points')
+            $changes.IndexOf('Require MFA for administrators') | Should -BeGreaterThan $changes.IndexOf('Actions that lost points')
+            $changes | Should -Match 'Improved, still open'
+            $changes | Should -Match '>\+5<'
+            $changes | Should -Match '>-5<'
+            $changes | Should -Not -Match 'Block legacy authentication'
+        }
+
+        It 'shows each category then and now' {
+            $file = Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath (Save-FakeEarlierRun)
+            $changes = (Get-DocxPart -Path $file.FullName -Part 'word/document.xml') -replace 'How to read this list.*', ''
+
+            $changes | Should -Match '>50%<'
+            $changes | Should -Match '>33\.33%<'
+            $changes | Should -Match '>-16\.67<'
+        }
+
+        It 'lists the checks that pass now and those that no longer pass, and leaves out the Secure Score rows' {
+            $file = Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath (Save-FakeEarlierRun)
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+            $changes = $text.Substring(0, $text.IndexOf('How to read this list'))
+
+            $changes | Should -Match 'Pass now: 1'
+            $changes | Should -Match 'No longer pass: 1'
+            $changes.IndexOf('A policy covers all apps') | Should -BeLessThan $changes.IndexOf('No longer pass')
+            $changes.IndexOf('Device compliance policy exists') | Should -BeGreaterThan $changes.IndexOf('No longer pass')
+            $changes | Should -Not -Match 'Secure Score row'
+            # Skipped in both runs: not compared.
+            $changes | Should -Not -Match 'Safe Links is enabled'
+        }
+
+        It 'says the checks are not compared when the earlier run ran only the Secure Score check' {
+            $file = Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath (Save-FakeEarlierRun -ScoreOnly)
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Match 'The earlier run ran only the Secure Score check'
+            $text | Should -Match 'Actions that gained points: 1'
+        }
+
+        It 'refuses an earlier run of another tenant and writes the list without the section' {
+            $other = Save-FakeEarlierRun -TenantId '99999999-8888-7777-6666-555555555555'
+            $file = Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath $other -WarningVariable warnings -WarningAction SilentlyContinue
+
+            $warnings | Should -Match 'different tenant'
+            Get-DocxPart -Path $file.FullName -Part 'word/document.xml' | Should -Not -Match 'Changes since'
+        }
+
+        It 'warns and carries on when the earlier file is missing' {
+            $file = Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath (Join-Path $script:Folder 'no-such-file.json') -WarningVariable warnings -WarningAction SilentlyContinue
+
+            $warnings | Should -Match 'was not found'
+            $file.Name | Should -Be 'Secure Score - Technical action list.docx'
+        }
+
+        It 'changes only the technical action list' {
+            $files = @(Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -PreviousPath (Save-FakeEarlierRun))
+            foreach ($file in ($files | Where-Object Name -notlike '*Technical*')) {
+                Get-DocxPart -Path $file.FullName -Part 'word/document.xml' | Should -Not -Match 'Changes since'
+            }
+        }
+
+        It 'writes a valid document without the section when no earlier run is named' {
+            $file = Get-FakeCurrentRun | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Not -Match 'Changes since'
+            { [xml]$text } | Should -Not -Throw
+        }
+    }
+
     Context 'Results without a usable score' {
         It 'says how to turn the score on when the results hold none' {
             { [pscustomobject]@{ TenantName = 'Fixture Tenant' } | Export-MtWordReport -OutputFolder $script:Folder } | Should -Throw '*MicrosoftScores*SecureScore*'

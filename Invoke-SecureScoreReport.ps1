@@ -65,6 +65,14 @@
     Devices into the results and the HTML report. They are read through the Azure sign-in, so the same
     module and sign-in as -IncludeAzureScore apply. Not yet tested against a real tenant.
 
+.PARAMETER CompareWith
+    The results file of an earlier run to compare with. Without it the script uses the newest earlier run
+    of the same tenant it finds under the output root. The technical action list then starts with what
+    changed since that run.
+
+.PARAMETER NoComparison
+    Does not compare with an earlier run.
+
 .PARAMETER Detailed
     Also shows Maester's own detailed messages and those of the sign-in. Without it only the numbered steps
     and their results are shown.
@@ -117,6 +125,10 @@ param(
     [switch] $IncludeAzureScore,
 
     [switch] $IncludeDefenderScore,
+
+    [string] $CompareWith,
+
+    [switch] $NoComparison,
 
     [switch] $Detailed,
 
@@ -291,6 +303,32 @@ $export = @{
 if ($BrandingFile) { $export.BrandingFile = $BrandingFile }
 if ($PSBoundParameters.ContainsKey('PreparedBy')) { $export.PreparedBy = $PreparedBy }
 if ($PSBoundParameters.ContainsKey('PreparedFor')) { $export.PreparedFor = $PreparedFor }
+
+# An earlier run to compare with: the one named, or the newest earlier run of this tenant under the output root.
+if (-not $NoComparison) {
+    $earlier = $null
+    if ($CompareWith) {
+        if (Test-Path -LiteralPath $CompareWith) { $earlier = (Resolve-Path -LiteralPath $CompareWith).ProviderPath }
+        else { Write-Warning "The run to compare with was not found: $CompareWith" }
+    } else {
+        $tenantId = if ($results.PSObject.Properties['TenantId']) { [string]$results.TenantId } else { '' }
+        $candidates = Get-ChildItem -Path $OutputRoot -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -ne $runFolder } | Sort-Object -Property Name -Descending | Select-Object -First 5
+        foreach ($folder in $candidates) {
+            $file = Get-ChildItem -Path $folder.FullName -Filter 'TestResults-*.json' -File -ErrorAction SilentlyContinue |
+                Where-Object { $_.Name -match '^TestResults-[\d-]+\.json$' } | Sort-Object -Property Name -Descending | Select-Object -First 1
+            if (-not $file) { continue }
+            try { $candidateTenant = [string]((Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json).TenantId) } catch { continue }
+            if (-not $tenantId -or $candidateTenant -eq $tenantId) { $earlier = $file.FullName; break }
+        }
+    }
+    if ($earlier) {
+        $export.PreviousPath = $earlier
+        Write-Note "Comparing with the earlier run in $(Split-Path -Path (Split-Path -Path $earlier -Parent) -Leaf). The technical action list starts with what changed. -NoComparison turns this off."
+    } else {
+        Write-Note 'No earlier run of this tenant found here, so there is no comparison. The next run will compare with this one.'
+    }
+}
 $documents = @(Export-MtWordReport @export)
 foreach ($document in $documents) { Write-Note $document.Name }
 

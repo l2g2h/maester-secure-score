@@ -78,6 +78,12 @@
     .PARAMETER CoverImage
         A PNG or JPEG picture for the cover. Overrides the branding file.
 
+    .PARAMETER PreviousPath
+        The results file of an earlier run of the same tenant. With it, the technical action list starts
+        with a section "Changes since <date>": the Secure Score then and now, per category, the actions that
+        gained or lost points, and Maester's own checks that pass now or no longer pass. Results of a
+        different tenant are refused with a warning and the documents are written without the section.
+
     .PARAMETER AccentColor
         Colour of the title and the headings as six hexadecimal digits, for example 1F3864. Overrides the
         branding file.
@@ -98,6 +104,12 @@
 
         Runs Maester and writes the documents to ./reports with the cover picture and name from the
         branding file.
+
+    .EXAMPLE
+        Export-MtWordReport -Path ./run-march/results.json -PreviousPath ./run-january/results.json
+
+        Writes the documents for the March run; the technical action list starts with what changed since
+        the January run.
 
     .LINK
         https://maester.dev/docs/commands/Export-MtWordReport
@@ -132,7 +144,10 @@
         [string] $CoverImage,
 
         [Parameter()]
-        [string] $AccentColor
+        [string] $AccentColor,
+
+        [Parameter()]
+        [string] $PreviousPath
     )
 
     process {
@@ -156,6 +171,24 @@
             "The Microsoft Secure Score could not be read in this run ($(& $read $secureScore 'Status')): $(& $read $secureScore 'Reason')"
         }
         $scoreAudience = @($Audience | Where-Object { $_ -ne 'Findings' })
+        # An earlier run to compare with. It must be of the same tenant; anything else is refused, not guessed.
+        $previousResults = $null
+        if ($PreviousPath) {
+            $previousFile = Resolve-Path -LiteralPath $PreviousPath -ErrorAction SilentlyContinue
+            if (-not $previousFile) {
+                Write-Warning "The earlier results file '$PreviousPath' was not found. The documents are written without the comparison."
+            } else {
+                Write-Verbose "Reading the earlier results from $previousFile"
+                $candidate = Get-Content -LiteralPath $previousFile -Raw | ConvertFrom-Json
+                $tenantNow = [string](& $read $MaesterResults 'TenantId'); $tenantBefore = [string](& $read $candidate 'TenantId')
+                if ($tenantNow -and $tenantBefore -and $tenantNow -ne $tenantBefore) {
+                    Write-Warning 'The earlier results are of a different tenant. The documents are written without the comparison.'
+                } else {
+                    $previousResults = $candidate
+                }
+            }
+        }
+
         # The Maester checks that test what a Secure Score action scores, so such a finding is reported once.
         $controlMatch = Get-MtSecureScoreControlMatch -MaesterResults $MaesterResults
         $scoreForFindings = if (-not $scoreProblem) { $secureScore } else { $null }
@@ -222,7 +255,12 @@
             if ($name -notin $scoreAudience) { continue }
             $relationships = [System.Collections.Generic.List[string]]::new()
             # The executive summary gets a short section on Maester's findings when the run has any.
-            $extra = if ($name -eq 'Executive' -and $hasFindings) { Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Summary -Relationship $relationships -SecureScore $scoreForFindings -ControlMatch $controlMatch } else { '' }
+            $extra = if ($name -eq 'Executive' -and $hasFindings) {
+                Get-MtWordFindingsBody -MaesterResults $MaesterResults -Section Summary -Relationship $relationships -SecureScore $scoreForFindings -ControlMatch $controlMatch
+            } elseif ($name -eq 'Technical' -and $previousResults) {
+                # What changed since the earlier run opens the technical action list.
+                Get-MtWordChangesBody -MaesterResults $MaesterResults -Previous $previousResults -Relationship $relationships
+            } else { '' }
             $body = Get-MtWordSecureScoreBody -SecureScore $secureScore -Audience $name -Relationship $relationships -PreparedBy $PreparedBy -PreparedFor $PreparedFor -CoverImageSize $imageSize -CoverImageWidthInches $imageWidth -ExtraSection $extra -ControlMatch $controlMatch
             $target = Join-Path -Path $OutputFolder -ChildPath $documents[$name].File
             $written = Export-MtWordDocument -Path $target -Body $body -Relationship $relationships -CoverImage $imageBytes -CoverImageExtension $(if ($imageSize) { $imageSize.Extension } else { '' }) -AccentColor $AccentColor -FooterText $documents[$name].Footer -Landscape:$documents[$name].Landscape
