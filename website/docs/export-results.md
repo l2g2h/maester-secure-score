@@ -61,6 +61,14 @@ It writes one document per audience, all four unless `-Audience` names some:
 | `Implementation` | Implementation plan | Per open action Microsoft's remediation steps and ratings, a link, and empty fields for an owner, a date and notes. |
 | `Findings` | Maester findings | Maester's own results: every failed check and every check to investigate, grouped by benchmark with the highest severity first, and the counts of the rest. Written only when the run included checks besides the Secure Score check; the executive summary then also gets a short section on them. |
 
+To compare with an earlier run of the same tenant, pass its results file with `-PreviousPath`. The technical action
+list then starts with a section "Changes since &lt;date&gt;": the score and each category then and now, the actions that
+gained or lost points, and the checks that pass now or no longer pass. Results of a different tenant are refused.
+
+```powershell
+Export-MtWordReport -Path ./run-march/TestResults.json -PreviousPath ./run-january/TestResults.json
+```
+
 The name on the cover, a cover picture and the heading colour come from a branding file, from parameters, or both;
 a parameter wins over the file:
 

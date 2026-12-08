@@ -48,8 +48,9 @@
         action, so the finding is reported once, with the action.
 
     .PARAMETER ExtraSection
-        Content from another source, as WordprocessingML, placed in the executive summary before "About these
-        numbers". Used for the summary of Maester's own findings.
+        Content from another source, as WordprocessingML. In the executive summary it is placed before "About
+        these numbers" (the summary of Maester's own findings); in the technical action list it is placed
+        first (what changed since an earlier run). The implementation plan does not use it.
 
     .EXAMPLE
         $relationships = [System.Collections.Generic.List[string]]::new()
@@ -79,7 +80,7 @@
 
         [double] $CoverImageWidthInches = 6.5,
 
-        # Executive only: a section from another source, placed before "About these numbers".
+        # A section from another source; see the parameter's help for where each audience places it.
         [string] $ExtraSection = '',
 
         # Control ID to the Maester checks that test the same setting, from Get-MtSecureScoreControlMatch.
@@ -322,6 +323,8 @@
     }
 
     if ($Audience -eq 'Technical') {
+        # What changed since an earlier run, when the caller compared two runs.
+        if ($ExtraSection) { [void]$xml.Append($ExtraSection) }
         [void]$xml.Append((Get-MtWordParagraph -Text 'How to read this list' -Style Heading1))
         [void]$xml.Append((Get-MtWordParagraph -Text "Every action Microsoft scores for this tenant is listed below, grouped by product area. There are $($actions.Count) actions; $($openActions.Count) are open. The score is $(& $number $percentage)% ($(& $number $SecureScore.CurrentScore) of $(& $number $maxScore) points) on $asOf."))
         [void]$xml.Append((Get-MtWordParagraph -Runs ((& $statusRuns 'ToAddress') + (Get-MtWordRun -Text '   no points earned yet.      ') + (& $statusRuns 'Partial') + (Get-MtWordRun -Text '   some points earned.      ') + (& $statusRuns 'Completed') + (Get-MtWordRun -Text '   all points earned.'))))

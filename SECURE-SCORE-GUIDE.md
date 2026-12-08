@@ -37,6 +37,11 @@ git -C $repo checkout main; git -C $repo pull
 # With your name, cover picture and colour, for a named client.
 & "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -BrandingFile "$HOME\M365Tools\branding\branding.json" -PreparedFor 'Fabrikam'
 
+# A second run from the same folder compares itself with the run before it: the technical action list
+# then starts with "Changes since <date>". To pick the earlier run yourself, or to switch it off:
+& "$repo\Invoke-SecureScoreReport.ps1" -ScoreOnly -CompareWith .\Output\<earlier date-time>\TestResults-<date-time>.json
+& "$repo\Invoke-SecureScoreReport.ps1" -ScoreOnly -NoComparison
+
 # Troubleshooting: show every message.
 & "$repo\Invoke-SecureScoreReport.ps1" -ScoreOnly -Detailed
 
@@ -89,6 +94,8 @@ M365Tools\
 | `-SkipInstall` | Does not install a missing module; stops and says what is missing |
 | `-Detailed` | Also shows every message Maester and the sign-in write. Without it you see five numbered steps and their results |
 | `-DisableTelemetry` | Sends no usage telemetry for this run (see below). **Use it for client tenants.** |
+| `-CompareWith` | The results file of an earlier run to compare with. Without it the script uses the newest earlier run of the same tenant under the output folder |
+| `-NoComparison` | Does not compare with an earlier run |
 | `-IncludeAzureScore` | Off by default. Adds the Azure secure score of Defender for Cloud, per subscription, to the results and the HTML report |
 | `-IncludeDefenderScore` | Off by default. Adds the Defender for Endpoint exposure score and Microsoft Secure Score for Devices to the results and the HTML report |
 
@@ -327,6 +334,21 @@ Things to know when you hand them over:
 - The "Maester findings" document is written only when the run included checks besides the Secure Score check, so
   not after `-ScoreOnly`. When it is written, the executive summary also gets a short "Maester findings" section:
   the counts per benchmark and the failed checks of the highest severity.
+
+**What changed since the last run.** Give `Export-MtWordReport` the results file of an earlier run of the same
+tenant with `-PreviousPath`, and the technical action list starts with a section "Changes since <date>":
+
+- Microsoft Secure Score then and now, and each category then and now;
+- the actions that gained points (and which are now complete) and the actions that lost points;
+- Maester's own checks that did not pass before and pass now, and those that passed and no longer do. This part
+  needs both runs to have run Maester's checks; after `-ScoreOnly` it says so and compares the score only.
+
+The run script does this by itself: it looks under the output folder for the newest earlier run of the same tenant.
+That is why each tenant gets a working folder of its own. An earlier run of a different tenant is refused with a
+warning. The executive summary, the implementation plan and the findings document are unchanged.
+
+*Verified with made-up results only: the document passes an Open XML schema check and renders in LibreOffice. Not
+yet verified: two real runs.*
 
 **One finding, reported once.** A Maester check and a Secure Score action can test the same setting. A check can
 say so in its `Control` values, the place where Maester maps a check to a framework, with a value that points at
