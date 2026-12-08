@@ -120,6 +120,9 @@ $declaration
     if ($folder -and -not (Test-Path -LiteralPath $folder)) { New-Item -Path $folder -ItemType Directory -Force | Out-Null }
     if (Test-Path -LiteralPath $fullPath) { Remove-Item -LiteralPath $fullPath -Force }
 
+    # Windows PowerShell 5.1 does not load the compression assembly on its own.
+    Add-Type -AssemblyName System.IO.Compression -ErrorAction SilentlyContinue
+
     $stream = [System.IO.File]::Open($fullPath, [System.IO.FileMode]::CreateNew)
     try {
         $zip = [System.IO.Compression.ZipArchive]::new($stream, [System.IO.Compression.ZipArchiveMode]::Create)
