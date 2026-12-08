@@ -65,7 +65,6 @@ export default function MicrosoftScoresPage() {
           <section className="mt-sec">
             <div className="mt-sechead"><h2 className="mt-h2">Where the points are</h2><span className="mt-note">Open actions by product, largest gain first.</span></div>
             <ScoreProjects score={score} />
-            <p className="mt-note">Grouping by product is this report's convention. Microsoft assigns each action to a product.</p>
           </section>
 
           <section className="mt-sec">
