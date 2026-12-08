@@ -433,7 +433,9 @@ Export-MtWordReport -CopilotResultsPath .\Output\<date-time>\results.json -Prepa
 
 The document has a cover, the counts per area, the points that need action with the highest severity first, and
 one table per area: what was checked, its status, and what was found. Status is worded for a reader who is not
-technical: Action needed, Needs review, Meets requirement, Not assessed, For information. `-CopilotResultsPath`
+technical: Action needed, Needs review, Meets requirement, Not assessed, For information. A check the pack
+could not run (a service that was not connected, a missing licence) is shown as Not assessed with its reason, not as
+Needs review. `-CopilotResultsPath`
 can also be added to a command that writes the Secure Score documents; the Copilot document is then written to the
 same folder.
 

@@ -613,6 +613,19 @@
             $files[0].DirectoryName | Should -Be (Split-Path -Path $path -Parent)
         }
 
+        It 'shows a test that could not run as not assessed, not as needing review' {
+            $row = { param($Id, $Title, $Detail) [pscustomobject][ordered]@{ Id = $Id; Title = $Title; Area = 'Identity and access'; Severity = 'High'; Result = 'Investigate'; ReasonCode = ''; ReasonDetail = ''; Detail = $Detail; Tag = '' } }
+            $rows = @(
+                (& $row 'MP.COPILOT.2004' 'Risk policies are on' '**To verify: this test could not run** because Microsoft Graph is not connected.'),
+                (& $row 'MP.COPILOT.2005' 'Guest access is reviewed' 'To look into. 12 guests have not signed in.')
+            )
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult -Rows $rows) -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Match 'The assessment looked at 2 points: 0 need action, 1 need a person to review them, 0 meet the requirement and 1 could not be assessed'
+            $text | Should -Match 'Microsoft Graph is not connected'
+        }
+
         It 'uses plain status words and puts what needs action first inside an area' {
             $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult) -OutputFolder $script:Folder
             $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
