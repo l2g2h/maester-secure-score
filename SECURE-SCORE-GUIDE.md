@@ -50,6 +50,11 @@ Import-Module "$repo\powershell\Maester.psd1" -Force
 Export-MtWordReport -Path .\Output\<date-time>\TestResults-<date-time>.json
 ```
 
+```powershell
+# A Word document from a run of the Copilot readiness pack (see section 10).
+Export-MtWordReport -CopilotResultsPath "$HOME\M365Tools\runs\copilot\Fabrikam\Output\<date-time>\results.json" -PreparedFor 'Fabrikam'
+```
+
 Output lands in `.\Output\<date-time>\` under the folder you run from: Maester's HTML report (open it for the
 Microsoft scores page), the results file, and the Word documents.
 
@@ -417,10 +422,29 @@ cd "$HOME\M365Tools\runs\copilot\Fabrikam"
 Its results go to `.\Output\<date-time>\` under that folder. That repository's README is the place for its
 switches, the services it can connect and the exports it reads; it changes often.
 
-Two things to know about how the pack and this fork meet today:
+**A Word document from the pack's results.** The pack's run script writes `results.json` to its output folder.
+Give that file to `Export-MtWordReport` (load this fork first, as in section 3) and it writes "Copilot
+readiness.docx" beside it:
 
-- The pack's run script runs the pack's tests on their own. Its results are not in a Maester results file, so
-  `Export-MtWordReport` does not see them.
+```powershell
+Import-Module "$HOME\M365Tools\repos\maester-secure-score\powershell\Maester.psd1" -Force
+Export-MtWordReport -CopilotResultsPath .\Output\<date-time>\results.json -PreparedFor 'Fabrikam' -BrandingFile "$HOME\M365Tools\branding\branding.json"
+```
+
+The document has a cover, the counts per area, the points that need action with the highest severity first, and
+one table per area: what was checked, its status, and what was found. Status is worded for a reader who is not
+technical: Action needed, Needs review, Meets requirement, Not assessed, For information. `-CopilotResultsPath`
+can also be added to a command that writes the Secure Score documents; the Copilot document is then written to the
+same folder.
+
+*Verified with made-up rows in the shape the pack's run script writes: the document passes an Open XML schema check
+and renders in LibreOffice. Not yet verified: results of a real run of the pack. The pack's rows carry no separate
+recommendation text today, so the document has no recommendations column.*
+
+How the pack and this fork meet otherwise:
+
+- The pack's run script runs the pack's tests on their own. Its results are not in a Maester results file, so the
+  other documents and the HTML report do not include them.
 - When a pack is installed into Maester and runs as part of `Invoke-Maester`, its failed checks and checks to
   investigate appear in "Maester findings" under the pack's name. That route needs the pack's first release.
 
