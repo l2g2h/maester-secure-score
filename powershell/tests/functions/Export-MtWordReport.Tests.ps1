@@ -626,6 +626,26 @@
             $text | Should -Match 'Microsoft Graph is not connected'
         }
 
+        It 'adds a recommendation column when the pack rows carry one, and none for a point that passed' {
+            $row = { param($Id, $Title, $Result, $Advice) [pscustomobject][ordered]@{ Id = $Id; Title = $Title; Area = 'Identity and access'; Severity = 'High'; Result = $Result; ReasonCode = ''; ReasonDetail = ''; Detail = 'Something was found.'; Tag = ''; Recommendation = $Advice; Links = '- [Guidance](https://example.com/guide)' } }
+            $rows = @(
+                (& $row 'MP.COPILOT.2001' 'MFA is required' 'Failed' "1. Open **Conditional Access**.`n2. Create a policy, see [the guide](https://example.com/guide)."),
+                (& $row 'MP.COPILOT.2003' 'Legacy authentication is blocked' 'Passed' 'Block legacy authentication with a policy.')
+            )
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult -Rows $rows) -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Match '>Recommendation</w:t>'
+            $text | Should -Match 'Open Conditional Access\. 2\. Create a policy, see the guide\.'
+            $text | Should -Not -Match 'Block legacy authentication with a policy'
+            $text | Should -Not -Match 'example\.com/guide'
+        }
+
+        It 'keeps the three-column table for pack results without recommendations' {
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult) -OutputFolder $script:Folder
+            (Get-DocxPart -Path $file.FullName -Part 'word/document.xml') | Should -Not -Match '>Recommendation</w:t>'
+        }
+
         It 'uses plain status words and puts what needs action first inside an area' {
             $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult) -OutputFolder $script:Folder
             $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'

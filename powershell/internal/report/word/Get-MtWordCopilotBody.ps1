@@ -11,6 +11,10 @@
         first, and then one table per area with every row: what was checked, its status and what was found.
         The six areas of the pack come first, in the pack's order; any other area follows.
 
+        When any row carries a Recommendation (the pack writes one from its version 0.6.0), the area tables
+        get a fourth column with it as plain text, for the rows that need action, need review or were not
+        assessed.
+
         Status wording for a reader who is not technical: Failed is "Action needed", Investigate is "Needs
         review", Passed is "Meets requirement", Skipped is "Not assessed", Error is "Could not run". A row
         tagged Information is shown as "For information". An Investigate row whose text starts "To verify:
@@ -119,6 +123,7 @@
             Status   = $key
             Order    = $status[$key].Order
             Found    = $found
+            Advice   = if ($key -in 'Passed', 'Information') { '' } else { & $plain ([string](& $read $entry 'Recommendation')) }
         }
     }
     $items = @($items)
@@ -130,6 +135,8 @@
         if ($entry.Color) { Get-MtWordParagraph -Runs ((Get-MtWordRun -Text $dot -Color $entry.Color -Size 24) + (Get-MtWordRun -Text " $($entry.Label)" -Size 19)) } else { & $cell $entry.Label }
     }
     $count = { param($set, [string] $key) @($set | Where-Object { $_.Status -eq $key }).Count }
+    # The pack's rows carry a recommendation from its version 0.6.0 on; older results have none.
+    $hasAdvice = @($items | Where-Object { $_.Advice }).Count -gt 0
     $areas = @($areaOrder | Where-Object { $_ -in $items.Area }) + @($items.Area | Sort-Object -Unique | Where-Object { $_ -notin $areaOrder })
 
     $xml = [System.Text.StringBuilder]::new()
@@ -178,12 +185,22 @@
         [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text "$(& $count $set 'Failed') need action, $(& $count $set 'Investigate') need review, $(& $count $set 'Passed') meet the requirement, $(& $count $set 'Skipped') not assessed." -Color '595959') -KeepNext))
         $rows = [System.Collections.Generic.List[object]]::new()
         foreach ($item in $set) {
-            $rows.Add(@((& $cell $item.Title), (& $statusCell $item), (& $cell $(if ($item.Found) { $item.Found } else { 'No detail was recorded.' }) -Size 18)))
+            $found = if ($item.Found) { $item.Found } else { 'No detail was recorded.' }
+            if ($hasAdvice) {
+                $rows.Add(@((& $cell $item.Title -Size 19), (& $statusCell $item), (& $cell $found -Size 18), (& $cell $item.Advice -Size 18)))
+            } else {
+                $rows.Add(@((& $cell $item.Title), (& $statusCell $item), (& $cell $found -Size 18)))
+            }
         }
-        [void]$xml.Append((Get-MtWordTable -Header 'What was checked', 'Status', 'What was found' -Row $rows.ToArray() -Width 2900, 1900, 4560))
+        if ($hasAdvice) {
+            [void]$xml.Append((Get-MtWordTable -Header 'What was checked', 'Status', 'What was found', 'Recommendation' -Row $rows.ToArray() -Width 1900, 1500, 2980, 2980))
+        } else {
+            [void]$xml.Append((Get-MtWordTable -Header 'What was checked', 'Status', 'What was found' -Row $rows.ToArray() -Width 2900, 1900, 4560))
+        }
     }
 
     [void]$xml.Append((Get-MtWordParagraph -Text 'About this assessment' -Style Heading1))
+    if ($hasAdvice) { [void]$xml.Append((Get-MtWordParagraph -Text '"Recommendation" is the start of the pack''s remediation guidance for a point that needs action, needs review or was not assessed, as plain text. A point that meets the requirement has none.' -Bullet)) }
     [void]$xml.Append((Get-MtWordParagraph -Text '"What was found" is the start of each result as plain text. The results file of the same run has the full text, including the steps to export a missing report and the links to Microsoft''s guidance.' -Bullet))
     [void]$xml.Append((Get-MtWordParagraph -Text 'The assessment reads settings and exported reports. It does not change anything in the tenant.' -Bullet))
     [void]$xml.Append((Get-MtWordParagraph -Text 'A point that could not be assessed is not a pass. Its row says what was missing.' -Bullet))

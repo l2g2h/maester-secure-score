@@ -440,8 +440,11 @@ can also be added to a command that writes the Secure Score documents; the Copil
 same folder.
 
 *Verified with made-up rows in the shape the pack's run script writes: the document passes an Open XML schema check
-and renders in LibreOffice. Not yet verified: results of a real run of the pack. The pack's rows carry no separate
-recommendation text today, so the document has no recommendations column.*
+and renders in LibreOffice. Not yet verified: results of a real run of the pack.*
+
+When the pack's rows carry a `Recommendation` (the pack writes one from its version 0.6.0), each area table gets a
+fourth column, "Recommendation": the start of the pack's remediation guidance as plain text, for every point that
+needs action, needs review or was not assessed. Results of an older pack version give the three-column table.
 
 How the pack and this fork meet otherwise:
 
