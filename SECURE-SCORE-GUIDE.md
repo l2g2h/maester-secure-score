@@ -322,7 +322,7 @@ Word.*
 
 | Document | Reader | Holds | Leaves out |
 |---|---|---|---|
-| Executive summary | People who decide what gets funded | The score, the comparison with similar organizations, how the score moved, the score per category, candidate projects by product area, the ten actions worth the most | Remediation steps and links |
+| Executive summary | People who decide what gets funded | The score, the comparison with similar organizations, how the score moved, the score per category, candidate projects by product area with why each matters (Microsoft's threat labels and a sourced public incident), the ten actions worth the most | Remediation steps and links to remediation pages |
 | Technical action list | The IT team | Every scored action by product area: status, points, Microsoft's current-state text, a link to where it is changed | Remediation steps |
 | Implementation plan | Whoever carries out the work | For each open action: Microsoft's remediation steps, its ratings for user impact and implementation cost, a link, and empty fields for an owner, a target date and notes | Completed actions, except as a list |
 | Maester findings | The IT team | Maester's own results: every failed check and every check to investigate, grouped by benchmark (Maester, CIS, CISA, EIDSCA, ORCA, packs) with the highest severity first; the counts of passed and skipped checks; each ID links to the check's guide | Passed, skipped and not-run checks; the full result text and affected objects, which are in the HTML report; the Secure Score actions |
@@ -377,6 +377,7 @@ Maester project settles on a name, those two lines change. Tested with made-up l
 | Where Maester's findings go | Both: a short section in the executive summary and a document of their own | Only a fourth document; a section inside each of the three audience documents, retitled "Security assessment" (the usual shape of a consultant's report) |
 | How the findings are grouped | By benchmark | By product, worst first, with a top-findings table (the usual shape of a configuration assessment); by severity only |
 | Which results are listed | Failed and Investigate, the rest counted | Failed only; everything |
+| What the executive summary says about each suggested project | "Why it matters": the threats Microsoft lists for the area's open actions, plus one public incident per product area with its source (kept in `Get-MtSecureScoreRiskNote.ps1`, each with the date it was last checked) | A risk line and a real-world example for each action (71 in the test tenant). Larger research job, and many actions have no public incident that names them. Review whether it is worth it once the per-area notes have been used |
 
 *Verified: with made-up results the document passes an Open XML schema check and renders in LibreOffice. Not yet
 verified: a real run of all of Maester's tests, and opening in Microsoft Word.*

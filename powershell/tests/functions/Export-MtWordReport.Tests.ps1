@@ -202,8 +202,11 @@
 
         It 'keeps remediation steps and links out of the executive summary' {
             $script:Executive | Should -Not -Match 'Turn on FixMfa'
-            $script:Executive | Should -Not -Match 'w:hyperlink'
-            $script:ExecutiveRels | Should -Not -Match 'TargetMode="External"'
+            # The only links are the sources of the "Why it matters" examples: none leads to a remediation page.
+            $script:ExecutiveRels | Should -Not -Match 'example\.com'
+            foreach ($target in [regex]::Matches($script:ExecutiveRels, 'Target="([^"]+)" TargetMode="External"')) {
+                $target.Groups[1].Value | Should -Match '^https://(www\.microsoft\.com/security/blog|www\.cisa\.gov)/'
+            }
         }
 
         It 'lists every scored action with a link in the technical list, without remediation steps' {
@@ -278,6 +281,35 @@
 
             (Get-DocxPart -Path $file.FullName -Part 'word/document.xml') | Should -Match 'r:embed="rIdCover"'
             (Get-DocxPart -Path $file.FullName -Part 'word/_rels/document.xml.rels') | Should -Match 'Target="media/cover.png"'
+        }
+    }
+
+    Context 'Why a project matters, in the executive summary' {
+        It 'gives Microsoft''s threat labels and a sourced example in place of the action names' {
+            $file = Get-FakeResult | Export-MtWordReport -OutputFolder $script:Folder -Audience Executive
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+            $links = Get-DocxPart -Path $file.FullName -Part 'word/_rels/document.xml.rels'
+
+            $text | Should -Match '>Why it matters</w:t>'
+            $text | Should -Not -Match 'Largest actions in this area'
+            $text | Should -Match 'Microsoft lists these threats for the open actions: '
+            $text | Should -Match 'Account Breach\.'
+            $text | Should -Match 'Source: Microsoft, January 2024'
+            $links | Should -Match 'midnight-blizzard-guidance-for-responders'
+            $text | Should -Match 'They are not findings in this tenant'
+            $text | Should -Not -Match 'Grouping by product area is this report'
+        }
+
+        It 'has a source address and a review date for every recorded note' {
+            InModuleScope Maester {
+                foreach ($product in 'Microsoft Defender for Office 365', 'Microsoft Entra ID', 'Exchange Online', 'Microsoft Purview', 'Microsoft Teams', 'SharePoint and OneDrive') {
+                    $note = Get-MtSecureScoreRiskNote -Product $product
+                    $note.Text | Should -Not -BeNullOrEmpty
+                    $note.SourceUrl | Should -Match '^https://(www\.microsoft\.com|www\.cisa\.gov)/'
+                    $note.Reviewed | Should -Match '^\d{4}-\d{2}-\d{2}$'
+                }
+                Get-MtSecureScoreRiskNote -Product 'Something else' | Should -BeNullOrEmpty
+            }
         }
     }
 
