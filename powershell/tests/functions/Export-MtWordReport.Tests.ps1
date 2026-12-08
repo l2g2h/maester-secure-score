@@ -512,7 +512,6 @@
             $text | Should -Not -Match 'compares the run of 2026-11-03 with the run of 2026-11-03\.'
         }
 
-||||||| 9c8b42e6
         It 'writes the documents without the comparison when the earlier file is not a results file' {
             $bad = Join-Path $script:Folder "bad-$([guid]::NewGuid().ToString('N')).json"
             Set-Content -LiteralPath $bad -Value 'not json {'
