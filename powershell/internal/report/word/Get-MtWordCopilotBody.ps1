@@ -13,7 +13,9 @@
 
         Status wording for a reader who is not technical: Failed is "Action needed", Investigate is "Needs
         review", Passed is "Meets requirement", Skipped is "Not assessed", Error is "Could not run". A row
-        tagged Information is shown as "For information".
+        tagged Information is shown as "For information". An Investigate row whose text starts "To verify:
+        this test could not run" (the pack's wording for a service that was not connected or a missing
+        licence) is shown as "Not assessed", with its reason.
 
     .PARAMETER Row
         The rows of the pack's results file.
@@ -105,6 +107,8 @@
         $severity = [string](& $read $entry 'Severity')
         $found = & $plain ([string](& $read $entry 'Detail'))
         if (-not $found) { $found = & $plain ([string](& $read $entry 'ReasonDetail')) }
+        # The pack reports a test that could not run as Investigate; for a reader that is "not assessed".
+        if ($key -eq 'Investigate' -and $found -match '^To verify: this test could not run') { $key = 'Skipped' }
         $area = [string](& $read $entry 'Area')
         [pscustomobject]@{
             Id       = [string](& $read $entry 'Id')
