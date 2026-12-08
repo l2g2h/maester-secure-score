@@ -150,8 +150,19 @@ part.*
 
 *Verified on a Windows PC against a real test tenant (2026-12-08): the script signed in and ran with `-ScoreOnly`
 (101 seconds, three documents), then a full run of Maester's checks with Microsoft Graph only (438 seconds, four
-documents, the comparison with the earlier run found by itself). Not yet verified: a full run that signs in to every
-service, which is the default since that test; the module installs; SharePoint Online through `-SharePointClientId`. The first load of the module took over a minute there; Maester's contributing guide suggests excluding the
+documents, the comparison with the earlier run found by itself), then a full run that signs in to every service
+(648 seconds; Graph, Azure, Exchange Online and Teams connected and 137 checks were skipped where the Graph-only run
+skipped 293). In that run Security & Compliance did not connect through the Windows sign-in window; the script now
+tries again through the browser, and that retry is not yet verified. Also not yet verified: the module installs,
+SharePoint Online through `-SharePointClientId`, and Dataverse.
+
+If the script warns that the services are signed in with different accounts, sign out first and run again, so the
+whole assessment is read as one account:
+
+```powershell
+Disconnect-MgGraph; Disconnect-AzAccount; Disconnect-ExchangeOnline -Confirm:$false
+```
+ The first load of the module took over a minute there; Maester's contributing guide suggests excluding the
 clone's folder from antivirus scanning when loading is slow.*
 
 The rest of this page explains each step, for when you want to do them one at a time.
@@ -470,7 +481,7 @@ How the pack and this fork meet otherwise:
 | Unit tests | Pass on Linux, Windows and macOS in this repository's checks for everything merged |
 | Word documents | Schema-valid; render in LibreOffice. Not opened in Microsoft Word yet |
 | A full run: load the fork, `Invoke-Maester`, `Export-MtWordReport` | Verified with the run script against a real test tenant on a Windows PC, with `-ScoreOnly` and with all of Maester's tests (Microsoft Graph only) |
-| The script's own sign-in | Verified for Microsoft Graph. Signing in to every service (the default for a full run) is not done yet |
+| The script's own sign-in | Verified for Microsoft Graph, Azure, Exchange Online and Teams. Security & Compliance (browser retry), SharePoint Online and Dataverse are not done yet |
 | Module installs by the script | Not done yet; the modules were already in place for the verified runs |
 | Azure secure score and Defender for Endpoint scores (`-IncludeAzureScore`, `-IncludeDefenderScore`) | Not done yet against any tenant. Unit tests with made-up data only |
 | Loading the fork by path and signing in on a real PC | Done once on a test tenant, for the Copilot readiness pack |

@@ -279,7 +279,44 @@ if ($SkipConnect) {
     if ($SharePointClientId) { $connect.SharePointClientId = $SharePointClientId }
     # One service that cannot be connected must not stop the run: Maester reports it and skips its checks.
     try { Connect-Maester @connect -ErrorAction Continue } catch { Write-Warning "Signing in did not finish for every service: $($_.Exception.Message) The run carries on with what is connected." }
+    # Security & Compliance: the Windows sign-in window sometimes never opens ("Error Acquiring Token ... Operation
+    # did not start in the allotted time"). The Exchange module can sign in through the browser instead.
+    if ($services -contains 'SecurityCompliance' -and (Get-Command -Name Clear-MtExoCache -ErrorAction SilentlyContinue)) {
+        # Maester remembers the list of Exchange sessions; a list taken before the retry would keep saying "not connected".
+        Clear-MtExoCache
+        $complianceOk = $false
+        try { $complianceOk = [bool](Test-MtConnection -Service SecurityCompliance -ErrorAction Stop) } catch { $complianceOk = $false }
+        $ipps = Get-Command -Name Connect-IPPSSession -ErrorAction SilentlyContinue
+        if (-not $complianceOk -and $ipps -and $ipps.Parameters.ContainsKey('DisableWAM')) {
+            Write-Note 'Security & Compliance did not connect through the Windows sign-in window. Trying again through the browser (a browser tab opens).'
+            try {
+                Connect-IPPSSession -DisableWAM -ShowBanner:$false -ErrorAction Stop -Verbose:$detail
+                # That session brings its own Get-AdminAuditLogConfig, which does not report the tenant's audit
+                # setting. Put the Exchange Online one back, as Connect-Maester does after it connects.
+                $exchangeModules = @(Get-ConnectionInformation | Where-Object { $_.IsEopSession -ne $true -and $_.State -eq 'Connected' } | ForEach-Object { $_.ModuleName })
+                if ($exchangeModules.Count -gt 0) {
+                    Remove-Item -Path 'Function:\Get-AdminAuditLogConfig' -Force -ErrorAction SilentlyContinue
+                    $exchangeModules | Import-Module -Function 'Get-AdminAuditLogConfig' | Out-Null
+                }
+                Write-Note 'Security & Compliance: connected through the browser.'
+            } catch {
+                Write-Warning "The browser sign-in to Security & Compliance failed too: $($_.Exception.Message) Its checks will be skipped."
+            }
+            Clear-MtExoCache
+        }
+    }
+
     $context = Get-MgContext
+    # One assessment, one account: results read as different people are not one picture of the tenant.
+    $accounts = [ordered]@{}
+    if ($context -and $context.Account) { $accounts['Microsoft Graph'] = [string]$context.Account }
+    $azAccount = try { [string](Get-AzContext -ErrorAction Stop).Account.Id } catch { '' }
+    if ($azAccount) { $accounts['Azure'] = $azAccount }
+    $exoAccount = try { [string](@(Get-ConnectionInformation -ErrorAction Stop | Where-Object { $_.State -eq 'Connected' })[0].UserPrincipalName) } catch { '' }
+    if ($exoAccount) { $accounts['Exchange Online'] = $exoAccount }
+    if (@($accounts.Values | ForEach-Object { $_.ToLowerInvariant() } | Select-Object -Unique).Count -gt 1) {
+        Write-Warning "The services are signed in with different accounts ($(($accounts.GetEnumerator() | ForEach-Object { "$($_.Key): $($_.Value)" }) -join '; ')). The results then mix what each account may read. To use one account, sign out first (Disconnect-MgGraph; Disconnect-AzAccount; Disconnect-ExchangeOnline -Confirm:`$false) and run again."
+    }
     if ($context) {
         $missing = @(Get-MtGraphScope -IncludePreview | Where-Object { $context.Scopes -notcontains $_ })
         if ($missing.Count -gt 0) {
