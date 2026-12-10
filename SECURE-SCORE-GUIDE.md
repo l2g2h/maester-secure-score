@@ -173,6 +173,8 @@ M365Tools\
 | `-ScoreOnly` | Runs only the Secure Score check and signs in asking for `SecurityEvents.Read.All` alone. Fast, and the fewest permissions. Leave it out to run all of Maester's tests. |
 | `-BrandingFile`, `-PreparedBy`, `-PreparedFor` | Your name, cover picture and colour, as in [section 7](#7-write-the-word-documents) |
 | `-Audience` | Which documents to write: `Executive`, `Technical`, `Implementation`, `Findings` |
+| `-OutputRoot` | The folder that gets a new sub-folder for each run. By default `Output` under the folder you run from |
+| `-ConfigPath` | A `maester-config.json` to use for the run. By default the one in the folder you run from, when there is one. Secure Score is turned on for the run whatever the file says |
 | `-Service` | Which services a full run signs in to. Default `All`: Graph, Azure, ExchangeOnline, SecurityCompliance, Teams, SharePointOnline, Dataverse. Name one or more to sign in to those only (`-Service Graph, SharePoint`; `Exchange` and `SharePoint` are accepted as short names). Graph is always included. Each service opens its own sign-in; one that cannot be connected is reported, its checks are skipped, and the run carries on. Ignored with `-ScoreOnly` |
 | `-SharePointClientId` | The client ID of the Entra app registration PnP PowerShell signs in with. Without it SharePoint Online is left out. See [Register an application for PnP PowerShell](https://pnp.github.io/powershell/articles/registerapplication.html) |
 | `-GraphClientId`, `-TenantId` | Sign in to Microsoft Graph through your own app registration instead of Microsoft's shared one, so an administrator can approve its permissions once in the portal ([section 5](#5-sign-in)) |
@@ -221,18 +223,28 @@ ask for the Azure or Defender for Endpoint scores shows no card for them on the 
 with made-up data. Whether Microsoft accepts the Azure session's token for the Defender API is the least certain
 part.*
 
-*Verified on a Windows PC against a real test tenant (2026-12-08): the script signed in and ran with `-ScoreOnly`
-(101 seconds, three documents), then a full run of Maester's checks with Microsoft Graph only (438 seconds, four
-documents, the comparison with the earlier run found by itself), then a full run that signs in to every service
-(648 seconds; Graph, Azure, Exchange Online and Teams connected and 137 checks were skipped where the Graph-only run
-skipped 293). In that run Security & Compliance did not connect through the Windows sign-in window; the script now
-tries again through the browser, and that retry is not yet verified. Also not yet verified: the module installs,
-SharePoint Online through `-SharePointClientId`, and Dataverse.
+*Verified on a Windows PC against a real test tenant (2026-12-08), four runs: `-ScoreOnly` (101 seconds, three
+documents); a full run of Maester's checks with Microsoft Graph only (438 seconds, four documents, the comparison
+with the earlier run found by itself); a full run that signs in to every service (648 seconds); and the same full
+run signed in as a read-only assessment account that is not an administrator, with `-SharePointClientId` (654
+seconds, 938 checks). In that last run Microsoft Graph, SharePoint Online, Azure, Exchange Online and Teams
+connected in the order the script uses; Security & Compliance failed in the Windows sign-in window and connected
+through the browser retry; Dataverse was skipped because the tenant has no Copilot Studio environment. The first
+load of the module took over a minute there; Maester's contributing guide suggests excluding the clone's folder from
+antivirus scanning when loading is slow. Not yet verified: the module installs (the modules were already in place),
+Dataverse, and `-GraphClientId`.*
 
-Run a full run in a new PowerShell 7 window, before any other sign-in command. If Az.Accounts or PnP.PowerShell
-has already been used in the window, Microsoft Graph can fail to sign in with "Method not found ...
-InteractiveBrowserCredential.AuthenticateAsync"; the script signs in to Graph first for that reason and stops with
-this advice when Graph does not sign in.
+Run a full run in a new PowerShell 7 window, before any other sign-in command. The sign-in libraries of the
+services clash when they are loaded in the wrong order: if Az.Accounts or PnP.PowerShell has already been used in
+the window, Microsoft Graph can fail to sign in with "Method not found ...
+InteractiveBrowserCredential.AuthenticateAsync", and PnP.PowerShell fails with "Method not found ...
+PnP.Framework.AuthenticationManager" when the Azure, Exchange Online or Teams module was loaded before it. The
+script therefore signs in to Microsoft Graph first and on its own, to SharePoint Online second, and to the rest
+after that, and it stops with this advice when Graph does not sign in.
+
+Security & Compliance prints "Error Acquiring Token ... Operation did not start in the allotted time" when the
+Windows sign-in window does not open in time; the script then opens a browser tab for it. That is the retry
+working, not a failure.
 
 If the script warns that the services are signed in with different accounts, sign out first and run again, so the
 whole assessment is read as one account:
@@ -240,8 +252,9 @@ whole assessment is read as one account:
 ```powershell
 Disconnect-MgGraph; Disconnect-AzAccount; Disconnect-ExchangeOnline -Confirm:$false
 ```
- The first load of the module took over a minute there; Maester's contributing guide suggests excluding the
-clone's folder from antivirus scanning when loading is slow.*
+
+A read-only assessment account cannot read every setting. In the verified run four checks ended in an error for
+that reason; the documents list them as "Not assessed" ([section 8](#8-what-each-document-is-for)).
 
 The rest of this page explains each step, for when you want to do them one at a time.
 
@@ -268,12 +281,12 @@ The rest of this page explains each step, for when you want to do them one at a 
 |---|---|---|
 | Secure Score in the results | A run can add the tenant's Microsoft Secure Score to its results: the score, up to 90 days of history, the score per category, Microsoft's averages for similar organizations, and every improvement action with Microsoft's remediation text. Off by default. | Merged here |
 | One result per Secure Score action | Check MT.1264, copied unchanged from a pull request in the Maester project | Merged here |
-| Microsoft scores in the HTML report | When a run includes Secure Score, Maester's HTML report shows it: a section on the overview and a "Microsoft scores" page with the comparison to similar organizations, the trend, the score per category, the open actions by product and every open action, each opening its Maester result. The Azure secure score and the Defender for Endpoint exposure and device scores are off by default and have their own switches; a source that is off shows as "Not connected". A run without the scores shows nothing. | Pull request open |
+| Microsoft scores in the HTML report | When a run includes Secure Score, Maester's HTML report shows it: a section on the overview and a "Microsoft scores" page with the comparison to similar organizations, the trend, the score per category, the open actions by product and every open action, each opening its Maester result. The Azure secure score and the Defender for Endpoint exposure and device scores are off by default and have their own switches; a source that is off gets no card, and one that was asked for and could not be read shows its status and the reason. A run without the scores shows nothing. | Merged here |
 | Azure secure score and Defender for Endpoint scores | Two more scores for the results and the HTML report, each off unless asked for: the Defender for Cloud secure score per subscription, and the Defender for Endpoint exposure score and device score | Merged here. Not yet run against a tenant |
 | `Export-MtWordReport` | Writes Word documents from a run: for Secure Score an executive summary, a technical action list and an implementation plan; and "Maester findings", the failed checks and the checks to investigate | Merged here |
 | `Invoke-SecureScoreReport.ps1` | One command that checks what is needed, signs in, runs Maester and writes the documents (see "The quick way") | Merged here |
 | Defender for Endpoint, Entra ID Protection and Intune checks | Ten checks copied from pull requests in the Maester project | Merged here |
-| Copilot readiness pack | A separate add-on in its own repository; see section 10 | In progress there; no release yet |
+| Copilot readiness pack | A separate add-on in its own repository; see section 10. `Export-MtWordReport -CopilotResultsPath` writes "Copilot readiness.docx" from its results | In progress there |
 
 
 ## 2. What you need
@@ -285,6 +298,10 @@ The rest of this page explains each step, for when you want to do them one at a 
   Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
   ```
 
+- **For a full run, the module of each service it signs in to**: Az.Accounts (Azure and Dataverse),
+  ExchangeOnlineManagement (Exchange Online and Security & Compliance), MicrosoftTeams, and PnP.PowerShell
+  (SharePoint Online, only with `-SharePointClientId`). The run script installs a missing one for the current user
+  unless `-SkipInstall` is given; a module that cannot be installed does not stop the run, its checks are skipped.
 - **Git**, to get the fork. The block under "Everything in one paste" installs it when it is missing.
 - **An account that can read Secure Score.** Microsoft Graph needs the `SecurityEvents.Read.All` permission for it,
   and the Security Reader role is enough to read the score
@@ -337,7 +354,8 @@ other values against any tenant.*
 
 ## 5. Sign in
 
-*Not yet verified end to end.*
+*The run script's own sign-in is verified (see "The quick way"). Signing in by hand as below, and then running
+`Invoke-Maester` yourself, is not yet verified end to end.*
 
 **Interactive.** The preview scopes include `SecurityEvents.Read.All`:
 
@@ -412,7 +430,9 @@ To approve for every user in the tenant instead, use `consentType = 'AllPrincipa
 To take the approval away again: Entra admin center > Entra ID > Enterprise applications > Microsoft Graph Command
 Line Tools > Permissions > User consent, and revoke the entry for the account.
 
-*Not yet verified against a tenant.*
+*Verified against a real test tenant (2026-12-08): the commands approved 35 read permissions for an assessment
+account, which then signed in without the "Need admin approval" page and completed a full run. The click path for
+taking the approval away is not yet verified.*
 
 **Way 2: your own app registration, set up in the portal, with no command.** The tenant gets an application of its
 own that holds exactly the permissions the checks read with. An administrator approves it with one button, and it can
@@ -539,8 +559,10 @@ The run script does this by itself: it looks under the output folder for the new
 That is why each tenant gets a working folder of its own. An earlier run of a different tenant is refused with a
 warning. The executive summary, the implementation plan and the findings document are unchanged.
 
-*Verified with made-up results only: the document passes an Open XML schema check and renders in LibreOffice. Not
-yet verified: two real runs.*
+*Verified with made-up results and on real runs of one test tenant (2026-12-08): the run script found the earlier
+run by itself and the technical list started with the changes; two runs on the same day are told apart by their
+times. A check that could not be assessed in either run is left out of the comparison. Not yet verified: opening
+the document in Microsoft Word.*
 
 **One finding, reported once.** A Maester check and a Secure Score action can test the same setting. A check can
 say so in its `Control` values, the place where Maester maps a check to a framework, with a value that points at
@@ -566,12 +588,14 @@ Maester project settles on a name, those two lines change. Tested with made-up l
 | Which results are listed | Failed and Investigate, the rest counted | Failed only; everything |
 | What the executive summary says about each suggested project | "Why it matters": the threats Microsoft lists for the area's open actions, plus one public incident per product area with its source (kept in `Get-MtSecureScoreRiskNote.ps1`, each with the date it was last checked) | A risk line and a real-world example for each action (71 in the test tenant). Larger research job, and many actions have no public incident that names them. Review whether it is worth it once the per-area notes have been used |
 
-*Verified: with made-up results the document passes an Open XML schema check and renders in LibreOffice. Not yet
-verified: a real run of all of Maester's tests, and opening in Microsoft Word.*
+*Verified: with made-up results the document passes an Open XML schema check and renders in LibreOffice, and
+"Maester findings" from real full runs of one test tenant (2026-12-08) passes the schema check. Not yet verified:
+opening in Microsoft Word.*
 
 ## 9. The added checks
 
-*Needs the open pull request that brings them in. None of these has been run against a tenant from this fork.*
+*Merged in this fork. They were part of the full runs against a test tenant on 2026-12-08, but their individual
+results were not reviewed there.*
 
 They are the work of contributors to the Maester project and are still under review there. If the Maester project
 changes them before merging, this fork's copies will differ until they are refreshed.
@@ -591,14 +615,15 @@ result with the reason, not a failure.
 
 ## 10. The Copilot readiness pack
 
-*In progress in its own repository; no release yet. The steps below are that project's interim way to run it.*
+*In progress in its own repository. Its README says how far it is and whether it has a release to install; the
+steps below run it from a clone, which is also what writes the `results.json` this fork's Word export reads.*
 
 The Microsoft 365 Copilot readiness assessment is a Maester pack in its own repository:
 <https://github.com/l2g2h/Maester-Copilot-Assessment>. A pack is an add-on that Maester loads. See
 [Maester Packs](./website/docs/packs/index.md) for how packs work.
 
-Until the pack has a release, clone it next to this fork and use its own run script from a working folder for the
-tenant. It finds this fork's Maester in the sibling folder:
+Clone it next to this fork and use its own run script from a working folder for the tenant. It finds this fork's
+Maester in the sibling folder:
 
 ```powershell
 git clone https://github.com/l2g2h/Maester-Copilot-Assessment "$HOME\M365Tools\repos\Maester-Copilot-Assessment"
@@ -648,7 +673,7 @@ How the pack and this fork meet otherwise:
 - The pack's run script runs the pack's tests on their own. Its results are not in a Maester results file, so the
   other documents and the HTML report do not include them.
 - When a pack is installed into Maester and runs as part of `Invoke-Maester`, its failed checks and checks to
-  investigate appear in "Maester findings" under the pack's name. That route needs the pack's first release.
+  investigate appear in "Maester findings" under the pack's name. That route is not yet verified with this pack.
 
 ## 11. What has been verified
 
@@ -657,23 +682,28 @@ How the pack and this fork meet otherwise:
 | Secure Score figures match the Defender portal | Verified against one real tenant: the scored actions add up to the score, the category percentages match, and the number of open actions matches |
 | Unit tests | Pass on Linux, Windows and macOS in this repository's checks for everything merged |
 | Word documents | Schema-valid; render in LibreOffice. Not opened in Microsoft Word yet |
-| A full run: load the fork, `Invoke-Maester`, `Export-MtWordReport` | Verified with the run script against a real test tenant on a Windows PC, with `-ScoreOnly` and with all of Maester's tests (Microsoft Graph only) |
-| The script's own sign-in | Verified for Microsoft Graph, Azure, Exchange Online and Teams. Security & Compliance (browser retry), SharePoint Online and Dataverse are not done yet |
+| A full run: load the fork, `Invoke-Maester`, `Export-MtWordReport` | Verified with the run script against a real test tenant on a Windows PC: `-ScoreOnly`, all of Maester's tests with Microsoft Graph only, and all of them with every service signed in, also as a read-only assessment account |
+| The script's own sign-in | Verified for Microsoft Graph, SharePoint Online (`-SharePointClientId`), Azure, Exchange Online, Teams and Security & Compliance (through the browser retry). Dataverse is not done yet: the test tenant has no Copilot Studio environment |
+| "Need admin approval" for an account that is not an administrator | Way 1 (approval for one account, by command) verified on the test tenant. Way 2 (own app registration, `-GraphClientId`) not done yet |
+| "Not assessed", "Why it matters", shortened folder paths, the corrected open points | Unit tests and made-up data; the Copilot document also from a real pack run. Not yet seen in documents from a real Secure Score run made after they were merged |
 | Module installs by the script | Not done yet; the modules were already in place for the verified runs |
 | Azure secure score and Defender for Endpoint scores (`-IncludeAzureScore`, `-IncludeDefenderScore`) | Not done yet against any tenant. Unit tests with made-up data only |
-| Loading the fork by path and signing in on a real PC | Done once on a test tenant, for the Copilot readiness pack |
-| Sign-in with an app registration | Not done yet |
-| The added checks from the Maester project | Not run against a tenant from this fork |
-| The Copilot readiness pack with this fork | Its own run script has run against a test tenant with this fork's Maester loaded by path. Installed into Maester and reported through `Export-MtWordReport`: not done yet |
+| Microsoft Graph sign-in with an own app registration | Not done yet. (SharePoint Online through a PnP PowerShell app registration is verified) |
+| The added checks from the Maester project | Part of the verified full runs; their individual results were not reviewed |
+| The Copilot readiness pack with this fork | Its own run script has run against a test tenant with this fork's Maester loaded by path, and "Copilot readiness.docx" was built from that run's `results.json` (schema check passed; not opened in Microsoft Word). The pack installed into Maester and reported in "Maester findings": not done yet |
 
 ## 12. Keeping the fork in step with Maester
 
 - On GitHub, sync the fork with **Update branch**. Never choose **Discard commits**: that deletes this fork's work.
-- Every change to this fork is its own pull request, and its checks must pass before it is merged. Two checks fail
-  here by design, because they need secrets only the Maester project has (the attribute review and the explainer
-  reminder).
-- The Secure Score work is meant to be offered to the Maester project once the report panel exists. The Word export
-  stays in this fork for now.
+- Every change to this fork is its own pull request, and its checks must pass before it is merged. The ones that
+  count are build-validation on Linux, Windows and macOS; a macOS job that GitHub cancels before it starts is not a
+  failure. Two of the Maester project's checks run only when a pull request touches what they watch (the attribute
+  review, for a new or changed test; the explainer reminder) and can fail here by design, because they need secrets
+  only the Maester project has. After a merge, a few of the Maester project's publishing jobs on `main` also fail in
+  this fork ("Build website", "Run full published action", "create-preview-release"; seen 2026-12-09). They were not
+  looked into and do not affect the checks of a pull request.
+- The Secure Score work is meant to be offered to the Maester project. The report panel is built; the offer has not
+  been made yet. The Word export stays in this fork for now.
 
 ## 13. What never goes into this repository
 
