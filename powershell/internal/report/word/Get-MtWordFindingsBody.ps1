@@ -126,17 +126,26 @@
         $group = if ($package -and (& $read $package 'Id')) { [string]$(if (& $read $package 'Name') { $package.Name } else { $package.Id }) } elseif ($suite) { $suite } else { 'Other' }
         $severity = [string](& $read $test 'Severity')
         $detail = & $read $test 'ResultDetail'
+        $result = [string](& $read $test 'Result')
+        $found = & $plain ([string](& $read $detail 'TestResult'))
+        $isPack = [bool]($package -and (& $read $package 'Id'))
+        # A pack reports a test that could not run as Investigate, with a text that says so in its first words
+        # (the Copilot readiness and Configuration Manager migration packs both do). That is not something a
+        # person has to judge in the tenant: it is listed as not assessed, with the pack's own reason.
+        $couldNotRun = $isPack -and $result -eq 'Investigate' -and $found -match '^(To verify: )?this test could not run'
+        if ($couldNotRun) { $result = 'Error' }
         [pscustomobject]@{
             Id        = $id
             Title     = [string]$(if (& $read $test 'Title') { $test.Title } else { & $read $test 'Name' })
-            Result    = [string](& $read $test 'Result')
+            Result    = $result
             Severity  = if ($severityRank.ContainsKey($severity)) { $severity } else { '' }
             Rank      = if ($severityRank.ContainsKey($severity)) { $severityRank[$severity] } else { 5 }
             Group     = $group
-            IsPack    = [bool]($package -and (& $read $package 'Id'))
+            IsPack    = $isPack
             HelpUrl   = [string](& $read $test 'HelpUrl')
-            Found     = & $plain ([string](& $read $detail 'TestResult'))
+            Found     = $found
             Reason    = [string](& $read $test 'ReasonDetail')
+            OwnReason = if ($couldNotRun) { $found } else { '' }
         }
     }
     $rows = @($rows)
@@ -273,9 +282,9 @@
 
     if ($notAssessed.Count -gt 0) {
         [void]$xml.Append((Get-MtWordParagraph -Text 'Not assessed' -Style Heading1))
-        [void]$xml.Append((Get-MtWordParagraph -Text 'These checks could not read the setting they test, so they neither passed nor failed. To have them assessed, run again with an account that may read the setting, or with the service connected.'))
+        [void]$xml.Append((Get-MtWordParagraph -Text 'These checks could not read the setting they test, so they neither passed nor failed. To have them assessed, run again with an account that may read the setting, or with the service connected. A check of an installed pack that reported it could not run is listed here with the pack''s own reason.'))
         $notRows = [System.Collections.Generic.List[object]]::new()
-        foreach ($row in $notAssessed) { $notRows.Add(@((& $idCell $row), (& $cell $row.Title), (& $cell (& $display $row.Group)), (& $cell (& $whyNotAssessed $row.Reason) -Size 18))) }
+        foreach ($row in $notAssessed) { $notRows.Add(@((& $idCell $row), (& $cell $row.Title), (& $cell (& $display $row.Group)), (& $cell $(if ($row.OwnReason) { $row.OwnReason } else { & $whyNotAssessed $row.Reason }) -Size 18))) }
         [void]$xml.Append((Get-MtWordTable -Header 'ID', 'Check', 'Benchmark', 'Why' -Row $notRows.ToArray() -Width 1900, 4700, 2500, 4860))
     }
 
