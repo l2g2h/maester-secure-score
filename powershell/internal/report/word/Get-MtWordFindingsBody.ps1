@@ -136,6 +136,7 @@
             IsPack    = [bool]($package -and (& $read $package 'Id'))
             HelpUrl   = [string](& $read $test 'HelpUrl')
             Found     = & $plain ([string](& $read $detail 'TestResult'))
+            Reason    = [string](& $read $test 'ReasonDetail')
         }
     }
     $rows = @($rows)
@@ -154,7 +155,17 @@
         }
     }
 
-    $allFindings = @($rows | Where-Object { $_.Result -in 'Failed', 'Investigate', 'Error' } | Sort-Object -Property Rank, Id)
+    $allFindings = @($rows | Where-Object { $_.Result -in 'Failed', 'Investigate' } | Sort-Object -Property Rank, Id)
+
+    # A check that ended in an error read nothing, most often because the sign-in account may not read the
+    # setting. It says nothing about the setting, so it is not a finding: it is listed as not assessed, with why.
+    $notAssessed = @($rows | Where-Object { $_.Result -eq 'Error' } | Sort-Object -Property Group, Id)
+    $whyNotAssessed = {
+        param([string] $reason)
+        if ($reason -match '(?i)forbidden|\b403\b|insufficient privileges|not authorized|unauthorized|access is denied|access denied|Authorization_RequestDenied') { 'The sign-in account is not allowed to read this setting.' }
+        elseif ($reason -match '(?i)is not recognized as a name of a cmdlet') { 'A command this check needs was not available in this session, usually because the sign-in account lacks the role for it or the service was not connected.' }
+        else { 'The check stopped with an error before it could read the setting.' }
+    }
     $withAction = @($allFindings | Where-Object { $actionOfCheck.ContainsKey($_.Id) })
     $findings = @($allFindings | Where-Object { -not $actionOfCheck.ContainsKey($_.Id) })
     $overlapNote = if ($withAction.Count -eq 1) { '1 of these findings tests a setting that Microsoft Secure Score also scores. It is reported with that action in the Secure Score documents and not repeated as a finding here.' } elseif ($withAction.Count -gt 1) { "$($withAction.Count) of these findings test settings that Microsoft Secure Score also scores. They are reported with those actions in the Secure Score documents and not repeated as findings here." } else { '' }
@@ -169,18 +180,18 @@
     $summaryRows = [System.Collections.Generic.List[object]]::new()
     foreach ($name in $ordered) {
         $set = @($rows | Where-Object { $_.Group -eq $name })
-        $summaryRows.Add(@((& $cell (& $display $name) -Bold), [string](& $count $set 'Failed'), [string](& $count $set 'Investigate'), [string](& $count $set 'Passed'), [string](& $count $set 'Skipped')))
+        $summaryRows.Add(@((& $cell (& $display $name) -Bold), [string](& $count $set 'Failed'), [string](& $count $set 'Investigate'), [string](& $count $set 'Passed'), [string](& $count $set 'Skipped'), [string](& $count $set 'Error')))
     }
     $severityCell = { param($row) if ($row.Severity) { Get-MtWordParagraph -Runs ((Get-MtWordRun -Text $dot -Color $severityColor[$row.Severity] -Size 24) + (Get-MtWordRun -Text " $($row.Severity)" -Size 19)) } else { & $cell 'Not rated' } }
     $idCell = { param($row) if ($row.HelpUrl -match '^https?://') { Get-MtWordParagraph -Runs (Get-MtWordLink -Url $row.HelpUrl -Text $row.Id -Relationship $links -Size 19) } else { & $cell $row.Id } }
-    $resultLabel = @{ Failed = 'Failed'; Investigate = 'Investigate'; Error = 'Error' }
+    $resultLabel = @{ Failed = 'Failed'; Investigate = 'Investigate' }
 
     $failed = & $count $rows 'Failed'
     $investigate = & $count $rows 'Investigate'
     $errors = & $count $rows 'Error'
     $passed = & $count $rows 'Passed'
     $headline = "Maester ran $($ran.Count) $(if ($ran.Count -eq 1) { 'check' } else { 'checks' }) in this run: $failed failed, $investigate to investigate, $passed passed."
-    if ($errors -gt 0) { $headline += " $errors ended in an error and $(if ($errors -eq 1) { 'is' } else { 'are' }) listed with the findings." }
+    if ($errors -gt 0) { $headline += " $errors could not be assessed and $(if ($errors -eq 1) { 'is' } else { 'are' }) listed under `"Not assessed`"." }
     $top = @($findings | Where-Object { $_.Result -eq 'Failed' } | Select-Object -First $(if ($Section -eq 'Summary') { 5 } else { 10 }))
 
     $xml = [System.Text.StringBuilder]::new()
@@ -188,7 +199,7 @@
     if ($Section -eq 'Summary') {
         [void]$xml.Append((Get-MtWordParagraph -Text 'Maester findings' -Style Heading1))
         [void]$xml.Append((Get-MtWordParagraph -Text "Beside Microsoft's score, this run checked the tenant's settings against Maester's own checks and the benchmarks it carries. $headline"))
-        [void]$xml.Append((Get-MtWordTable -Header 'Benchmark', 'Failed', 'Investigate', 'Passed', 'Skipped' -Row $summaryRows.ToArray() -Width 4160, 1300, 1300, 1300, 1300))
+        [void]$xml.Append((Get-MtWordTable -Header 'Benchmark', 'Failed', 'Investigate', 'Passed', 'Skipped', 'Not assessed' -Row $summaryRows.ToArray() -Width 3660, 1140, 1140, 1140, 1140, 1140))
         if ($overlapNote) { [void]$xml.Append((Get-MtWordParagraph -Text $overlapNote -Style Note)) }
         if ($top.Count -gt 0) {
             [void]$xml.Append((Get-MtWordParagraph -Text ''))
@@ -197,7 +208,7 @@
             foreach ($row in $top) { $topRows.Add(@((& $cell $row.Title), (& $severityCell $row), (& $cell (& $display $row.Group)))) }
             [void]$xml.Append((Get-MtWordTable -Header 'Check', 'Severity', 'Benchmark' -Row $topRows.ToArray() -Width 5460, 1500, 2400))
         }
-        [void]$xml.Append((Get-MtWordParagraph -Text 'The "Maester findings" document lists every failed check and every check to investigate. Severity is the rating each check carries in Maester. A skipped check could not run, usually because a service was not connected or a licence is absent.' -Style Note))
+        [void]$xml.Append((Get-MtWordParagraph -Text 'The "Maester findings" document lists every failed check and every check to investigate. Severity is the rating each check carries in Maester. A skipped check could not run, usually because a service was not connected or a licence is absent. A check that is not assessed could not read the setting, usually because the sign-in account is not allowed to; it says nothing about the setting.' -Style Note))
         return $xml.ToString()
     }
 
@@ -222,8 +233,8 @@
     [void]$xml.Append((Get-MtWordParagraph -Text 'At a glance' -Style Heading1))
     [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text $headline -Size 24)))
     [void]$xml.Append((Get-MtWordParagraph -Text 'Maester checks the settings of the tenant against its own checks and against the published benchmarks it carries. The table counts the checks of each benchmark by result.'))
-    [void]$xml.Append((Get-MtWordTable -Header 'Benchmark', 'Failed', 'Investigate', 'Passed', 'Skipped' -Row $summaryRows.ToArray() -Width 6960, 1750, 1750, 1750, 1750))
-    [void]$xml.Append((Get-MtWordParagraph -Text 'Failed: the setting does not meet the check. Investigate: the check found something a person has to judge. Skipped: the check could not run, usually because a service was not connected or a licence is absent. Checks that were not part of this run are not counted.' -Style Note))
+    [void]$xml.Append((Get-MtWordTable -Header 'Benchmark', 'Failed', 'Investigate', 'Passed', 'Skipped', 'Not assessed' -Row $summaryRows.ToArray() -Width 5960, 1600, 1600, 1600, 1600, 1600))
+    [void]$xml.Append((Get-MtWordParagraph -Text 'Failed: the setting does not meet the check. Investigate: the check found something a person has to judge. Skipped: the check could not run, usually because a service was not connected or a licence is absent. Not assessed: the check could not read the setting, usually because the sign-in account is not allowed to; it says nothing about the setting. Checks that were not part of this run are not counted.' -Style Note))
     [void]$xml.Append((Get-MtWordParagraph -Text 'The Microsoft Secure Score actions are not in this document; the Secure Score documents cover them.' -Style Note))
     if ($overlapNote) { [void]$xml.Append((Get-MtWordParagraph -Text $overlapNote -Style Note)) }
 
@@ -241,7 +252,7 @@
         if ($set.Count -eq 0) { continue }
         $all = @($rows | Where-Object { $_.Group -eq $name })
         [void]$xml.Append((Get-MtWordParagraph -Text (& $display $name) -Style Heading1))
-        [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text "$(& $count $all 'Failed') failed, $(& $count $all 'Investigate') to investigate, $(& $count $all 'Passed') passed, $(& $count $all 'Skipped') skipped." -Color '595959') -KeepNext))
+        [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text "$(& $count $all 'Failed') failed, $(& $count $all 'Investigate') to investigate, $(& $count $all 'Passed') passed, $(& $count $all 'Skipped') skipped$(if ((& $count $all 'Error') -gt 0) { ", $(& $count $all 'Error') not assessed" })." -Color '595959') -KeepNext))
         $tableRows = [System.Collections.Generic.List[object]]::new()
         foreach ($row in $set) {
             $tableRows.Add(@((& $idCell $row), (& $cell $row.Title), (& $severityCell $row), (& $cell $resultLabel[$row.Result]), (& $cell $(if ($row.Found) { $row.Found } else { 'See the report for the detail.' }) -Size 18)))
@@ -258,6 +269,14 @@
             $actionRows.Add(@((& $idCell $row), (& $cell $row.Title), (& $cell $resultLabel[$row.Result]), (& $cell (& $display $row.Group)), (& $cell ([string](& $read $action 'Title')))))
         }
         [void]$xml.Append((Get-MtWordTable -Header 'ID', 'Check', 'Result', 'Benchmark', 'Secure Score action' -Row $actionRows.ToArray() -Width 1900, 4500, 1300, 2500, 3760))
+    }
+
+    if ($notAssessed.Count -gt 0) {
+        [void]$xml.Append((Get-MtWordParagraph -Text 'Not assessed' -Style Heading1))
+        [void]$xml.Append((Get-MtWordParagraph -Text 'These checks could not read the setting they test, so they neither passed nor failed. To have them assessed, run again with an account that may read the setting, or with the service connected.'))
+        $notRows = [System.Collections.Generic.List[object]]::new()
+        foreach ($row in $notAssessed) { $notRows.Add(@((& $idCell $row), (& $cell $row.Title), (& $cell (& $display $row.Group)), (& $cell (& $whyNotAssessed $row.Reason) -Size 18))) }
+        [void]$xml.Append((Get-MtWordTable -Header 'ID', 'Check', 'Benchmark', 'Why' -Row $notRows.ToArray() -Width 1900, 4700, 2500, 4860))
     }
 
     [void]$xml.Append((Get-MtWordParagraph -Text 'About this list' -Style Heading1))

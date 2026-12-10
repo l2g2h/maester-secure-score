@@ -780,6 +780,59 @@
         }
     }
 
+    Context 'Checks that could not read their setting' {
+        BeforeAll {
+            function Get-FakeResultWithErrors {
+                $result = Get-FakeResultWithChecks
+                $denied = Get-FakeCheck -Id 'MT.1096' -Title 'Multi Admin Approval is configured' -Suite 'Maester' -Severity 'Medium' -Result 'Error' -Found 'Error. An error occurred while running the test.'
+                $denied | Add-Member -NotePropertyName ReasonDetail -NotePropertyValue 'Response status code does not indicate success: Forbidden (Forbidden).'
+                $noCommand = Get-FakeCheck -Id 'CISA.MS.EXO.17.3' -Title 'Audit logs are kept long enough' -Suite 'CISA' -Severity 'Medium' -Result 'Error'
+                $noCommand | Add-Member -NotePropertyName ReasonDetail -NotePropertyValue "The term 'Get-Thing' is not recognized as a name of a cmdlet, function, script file, or executable program."
+                $other = Get-FakeCheck -Id 'MT.1097' -Title 'Something else' -Suite 'Maester' -Severity 'Low' -Result 'Error'
+                $other | Add-Member -NotePropertyName ReasonDetail -NotePropertyValue 'Cannot index into a null array.'
+                $result.Tests = @($result.Tests) + $denied + $noCommand + $other
+                $result | Add-Member -NotePropertyName TenantId -NotePropertyValue $script:FakeTenantId
+                $result
+            }
+            # The earlier run was made by an account that could read the setting: the check passed there.
+            function Save-FakeErrorEarlierRun {
+                $earlier = Get-FakeResultWithErrors
+                $earlier | Add-Member -NotePropertyName ExecutedAt -NotePropertyValue '2026-10-01T10:00:00Z' -Force
+                ($earlier.Tests | Where-Object Id -eq 'MT.1096').Result = 'Passed'
+                $path = Join-Path $script:Folder "earlier-$([guid]::NewGuid().ToString('N')).json"
+                $earlier | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $path
+                $path
+            }
+        }
+
+        It 'lists them as not assessed with the reason, not as findings' {
+            $files = Get-FakeResultWithErrors | Export-MtWordReport -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path ($files | Where-Object Name -Match 'findings').FullName -Part 'word/document.xml'
+            $list = $text.Substring($text.LastIndexOf('>Not assessed<'))
+            $before = $text.Substring(0, $text.LastIndexOf('>Not assessed<'))
+
+            $text | Should -Match '3 could not be assessed and are listed under'
+            $list | Should -Match 'Multi Admin Approval is configured'
+            $list | Should -Match 'The sign-in account is not allowed to read this setting'
+            $list | Should -Match 'A command this check needs was not available in this session'
+            $list | Should -Match 'The check stopped with an error before it could read the setting'
+            $before | Should -Not -Match 'Multi Admin Approval is configured'
+            $text | Should -Not -Match '>Error<'
+            $text | Should -Not -Match 'Cannot index into a null array'
+        }
+
+        It 'leaves a check that could not be assessed out of the comparison' {
+            $earlierPath = Save-FakeErrorEarlierRun
+            $file = Get-FakeResultWithErrors | Export-MtWordReport -OutputFolder $script:Folder -Audience Technical -PreviousPath $earlierPath
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+            $changes = $text.Substring(0, $text.IndexOf('How to read this list'))
+
+            $changes | Should -Match 'No longer pass: 0'
+            $changes | Should -Not -Match 'Multi Admin Approval is configured'
+            $changes | Should -Match 'skipped or could not be assessed in either run is not compared'
+        }
+    }
+
     Context 'Actions scored in fractions of a point' {
         It 'adds up the open points without rounding each action to a whole number' {
             $result = Get-FakeResult

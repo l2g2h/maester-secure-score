@@ -173,7 +173,7 @@
         foreach ($test in @(& $read $results 'Tests')) {
             if (-not $test) { continue }
             $id = [string](& $read $test 'Id'); $result = [string](& $read $test 'Result')
-            if (-not $id -or $result -in '', 'NotRun', 'Skipped') { continue }
+            if (-not $id -or $result -in '', 'NotRun', 'Skipped', 'Error') { continue }
             if ($id -eq 'MT.1264' -or $id -like 'MT.1264.*' -or [string](& $read $test 'ParentId') -eq 'MT.1264') { continue }
             $table[$id] = $test
         }
@@ -211,7 +211,7 @@
             $fixedText = if ($fixed.Count -eq 1) { '1 check that did not pass before passes now' } else { "$($fixed.Count) checks that did not pass before pass now" }
             $brokenText = if ($broken.Count -eq 1) { '1 check that passed before does not pass now' } else { "$($broken.Count) checks that passed before do not pass now" }
             $bothText = if ($both -eq 1) { '1 check ran in both runs' } else { "$both checks ran in both runs" }
-            [void]$xml.Append((Get-MtWordParagraph -Text "$bothText. $fixedText; $brokenText. A check that was skipped in either run is not compared."))
+            [void]$xml.Append((Get-MtWordParagraph -Text "$bothText. $fixedText; $brokenText. A check that was skipped or could not be assessed in either run is not compared."))
             [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text "Pass now: $($fixed.Count)" -Bold) -KeepNext))
             if ($fixed.Count -gt 0) { [void]$xml.Append((Get-MtWordTable -Header 'ID', 'Check', 'Severity', 'Before', 'Now' -Row (& $checkRows $fixed) -Width 2000, 7260, 1500, 1600, 1600)) }
             [void]$xml.Append((Get-MtWordParagraph -Text ''))
