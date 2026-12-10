@@ -214,7 +214,8 @@ missing) and opens a second sign-in window when there is no Azure session.
   Defender API with a token the Azure session requests.
 
 They appear in the HTML report's Microsoft scores page and in the results file, not in the Word documents. A score
-that cannot be read shows as "Not connected" or "Not authorized" with the reason, never as zero.
+that cannot be read shows as "Not connected" or "Not authorized" with the reason, never as zero. A run that did not
+ask for the Azure or Defender for Endpoint scores shows no card for them on the "Microsoft scores" page.
 
 *Not yet verified: neither switch has run against a real tenant. Built from Microsoft's documentation and tested
 with made-up data. Whether Microsoft accepts the Azure session's token for the Defender API is the least certain
