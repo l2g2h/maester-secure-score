@@ -515,6 +515,10 @@ Things to know when you hand them over:
   say which plan a particular action needs.
 - Links to Microsoft's portals are written without the tenant ID.
 - Secure Score covers the settings Microsoft scores. It is not a complete security assessment.
+- A check that ended in an error is shown as **Not assessed**, in a list of its own at the end of "Maester findings"
+  with the reason, and counted in a "Not assessed" column. It could not read the setting, most often because the
+  sign-in account is not allowed to (a read-only assessment account sees a few of these), so it is not a finding
+  and it is left out of "Changes since". Running again with an account that may read the setting assesses it.
 - The "Maester findings" document is written only when the run included checks besides the Secure Score check, so
   not after `-ScoreOnly`. When it is written, the executive summary also gets a short "Maester findings" section:
   the counts per benchmark and the failed checks of the highest severity.
