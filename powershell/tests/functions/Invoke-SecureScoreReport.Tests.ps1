@@ -101,7 +101,10 @@
     }
 }
 
-Describe 'Invoke-SecureScoreReport.ps1 sign-in order' {
+# Not on the code coverage leg (Linux in the build-validation workflow). Every run of the script loads the Maester
+# module again, and seven more loads inside the one long coverage process ended with the runner being shut down
+# for memory (exit code 137), twice, at the same point. Windows and macOS run these tests file by file.
+Describe 'Invoke-SecureScoreReport.ps1 sign-in order' -Skip:($env:PESTER_COVERAGE -eq 'true') {
     BeforeAll {
         # A full run signs in to several services, and the order matters on Windows: Microsoft Graph first and
         # alone, SharePoint Online second, the rest in one call, then a browser retry for Security & Compliance.
