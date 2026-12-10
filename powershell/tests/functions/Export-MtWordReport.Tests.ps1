@@ -595,6 +595,7 @@
 
             $changes | Should -Match 'Pass now: 1'
             $changes | Should -Match 'No longer pass: 1'
+            $changes | Should -Match '1 check that did not pass before passes now; 1 check that passed before does not pass now'
             $changes.IndexOf('A policy covers all apps') | Should -BeLessThan $changes.IndexOf('No longer pass')
             $changes.IndexOf('Device compliance policy exists') | Should -BeGreaterThan $changes.IndexOf('No longer pass')
             $changes | Should -Not -Match 'Secure Score row'
@@ -776,6 +777,19 @@
         It 'fails clearly when the file is missing or nothing is given' {
             { Export-MtWordReport -CopilotResultsPath (Join-Path $script:Folder 'none.json') } | Should -Throw '*was not found*'
             { Export-MtWordReport } | Should -Throw '*-CopilotResultsPath*'
+        }
+    }
+
+    Context 'Actions scored in fractions of a point' {
+        It 'adds up the open points without rounding each action to a whole number' {
+            $result = Get-FakeResult
+            ($result.MicrosoftScores.SecureScore.Actions | Where-Object Id -eq 'FixLinks').Score = 5.38
+            ($result.MicrosoftScores.SecureScore.Actions | Where-Object Id -eq 'FixMfa').Score = 0.15
+
+            $files = $result | Export-MtWordReport -OutputFolder $script:Folder
+            $executive = Get-DocxPart -Path ($files | Where-Object Name -Match 'Executive').FullName -Part 'word/document.xml'
+
+            $executive | Should -Match 'Completing all of them is worth 29\.47 points'
         }
     }
 

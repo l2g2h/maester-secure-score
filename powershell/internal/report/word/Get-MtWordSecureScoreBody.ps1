@@ -127,7 +127,7 @@
     $asOf = if ($createdAt) { $createdAt.ToString('yyyy-MM-dd', $invariant) } else { [string]$SecureScore.CreatedAt }
 
     $actions = @(@($SecureScore.Actions) | Where-Object { $_ } | ForEach-Object {
-            $gap = if ($null -ne $_.MaxScore) { [math]::Max(0, [double]$_.MaxScore - [double]$_.Score) } else { 0 }
+            $gap = if ($null -ne $_.MaxScore) { [math]::Max(0.0, [double]$_.MaxScore - [double]$_.Score) } else { 0.0 }
             $product = Get-MtSecureScoreProductArea -Service ([string]$_.Service)
             [pscustomobject]@{
                 Action = $_
