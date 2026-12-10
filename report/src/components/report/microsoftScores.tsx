@@ -64,7 +64,7 @@ export function DeviceScoresTile({ score }: { score: DeviceScores }) {
   )
 }
 
-/** The tiles beside Secure Score: the two other sources when the run holds them, then the ones it did not ask for. */
+/** The tiles beside Secure Score: the two other sources when the run asked for them. A source it did not ask for gets no tile. */
 export function ScoreOtherTiles({ scores }: { scores: MicrosoftScores }) {
   return (
     <>

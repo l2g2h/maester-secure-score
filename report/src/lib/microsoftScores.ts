@@ -3,8 +3,9 @@
 // shows nothing about them.
 //
 // Three sources: Microsoft Secure Score, the Azure secure score of Defender for Cloud, and the Defender for
-// Endpoint exposure score and device score. A run asks for each one separately. A source the run did not ask
-// for is named as not connected, so the panel never leaves a gap or shows a zero.
+// Endpoint exposure score and device score. A run asks for each one separately. The Azure and Defender for
+// Endpoint scores get a card only when the run asked for them; a score that was asked for and could not be read
+// keeps its card, with the reason. Nothing ever shows a zero for a score that was not read.
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Raw = Record<string, any>
@@ -85,7 +86,7 @@ export interface MicrosoftScores {
   secureScore: SecureScore | null
   azure: AzureScore | null
   devices: DeviceScores | null
-  /** Sources this run did not ask for. */
+  /** Sources this run did not ask for that still get a card: only Secure Score, the page's main figure. */
   placeholders: { key: string; name: string; note: string }[]
 }
 
@@ -180,8 +181,8 @@ export function microsoftScores(result: Raw | null | undefined): MicrosoftScores
   if (!secureScore && !azure && !devices) return null
   const placeholders: MicrosoftScores["placeholders"] = []
   if (!secureScore) placeholders.push({ key: "secure", name: "Microsoft Secure Score", note: "Not connected. This run did not ask for it (MicrosoftScores: SecureScore)." })
-  if (!azure) placeholders.push({ key: "azure", name: "Azure secure score", note: "Not connected. This run did not ask for it (MicrosoftScores: AzureSecureScore)." })
-  if (!devices) placeholders.push({ key: "devices", name: "Defender for Endpoint scores", note: "Not connected. This run did not ask for them (MicrosoftScores: DefenderForEndpoint)." })
+  // The Azure and Defender for Endpoint scores are extras a run asks for with its own switches. A run that did not
+  // ask gets no card for them: the page shows what was measured, not what could have been.
   return { secureScore, azure, devices, placeholders }
 }
 
