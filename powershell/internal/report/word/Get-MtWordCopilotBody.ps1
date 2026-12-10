@@ -136,6 +136,7 @@
             Order    = $status[$key].Order
             Found    = $found
             Advice   = if ($key -in 'Passed', 'Information') { '' } else { & $plain ([string](& $read $entry 'Recommendation')) }
+            RawAdvice = [string](& $read $entry 'Recommendation')
         }
     }
     $items = @($items)
@@ -223,7 +224,25 @@
         $planRow = {
             param($item, [int] $position)
             $what = if ($item.Advice) { $item.Advice } else { 'See "What was found" for this point in its area section.' }
-            @((& $cell ([string]$position) -Size 19), (& $cell $item.Title -Size 19), (& $cell $what -Size 18), (& $cell $(if ($item.Severity) { $item.Severity } else { 'Not rated' }) -Size 19), (& $cell $item.Area -Size 18))
+            $whatCell = & $cell $what -Size 18
+            # The pack points to the Maester test it runs ("See the remediation steps of Maester's test MT.1007.").
+            # That test's guide ships with this module, so the plan prints the steps instead of pointing at them.
+            if ($item.RawAdvice -match "See the remediation steps of Maester's test ([A-Za-z0-9.]+?)\.(\s|$)") {
+                $testId = $Matches[1]
+                $steps = @(Get-MtWordTestRemediation -Id $testId | Select-Object -First 12)
+                if ($steps.Count -gt 0) {
+                    $lead = (& $plain ($item.RawAdvice -replace "See the remediation steps of Maester's test [A-Za-z0-9.]+?\.(\s|$)", '')).Trim()
+                    $whatCell = ''
+                    if ($lead) { $whatCell += & $cell $lead -Size 18 }
+                    $whatCell += Get-MtWordParagraph -Runs (Get-MtWordRun -Text "Steps, from Maester's test $($testId):" -Size 18 -Bold)
+                    foreach ($step in $steps) {
+                        # A click path is written "A > B > C"; the plain-text step keeps the separators as hyphens.
+                        $text = & $plain ($step -replace '\s+>\s+', ' - ') 400
+                        if ($text) { $whatCell += & $cell $text -Size 18 }
+                    }
+                }
+            }
+            @((& $cell ([string]$position) -Size 19), (& $cell $item.Title -Size 19), $whatCell, (& $cell $(if ($item.Severity) { $item.Severity } else { 'Not rated' }) -Size 19), (& $cell $item.Area -Size 18))
         }
         foreach ($group in @(@{ Title = 'To do'; Set = $toDo }, @{ Title = 'To review'; Set = $toReview })) {
             if ($group.Set.Count -eq 0) { continue }

@@ -651,7 +651,9 @@ could not run (a service that was not connected, a missing licence) is shown as 
 Needs review.
 
 After the areas comes an **action plan**: the points that need action, highest severity first, then the points a
-person has to look at, each with what to do (the start of the pack's recommendation). A point that could not be
+person has to look at, each with what to do (the start of the pack's recommendation). Where the pack points to a
+Maester test ("See the remediation steps of Maester's test MT.1172") and that test's guide has a "Remediation
+action" section, the plan prints those steps instead of the pointer. A point that could not be
 assessed, or that waits for an exported report or a Copilot licence, is a gap in the assessment and is left out of
 the plan. An **appendix** lists every point by its ID in the pack, with how it is checked (automatic, from an
 export, by hand) and its status.
