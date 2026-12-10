@@ -11,6 +11,11 @@
         first, and then one table per area with every row: what was checked, its status and what was found.
         The six areas of the pack come first, in the pack's order; any other area follows.
 
+        An action plan follows the areas: the rows that need action, then the rows a person has to look at,
+        each with what to do. A row that could not be assessed, or that waits for an exported report or a
+        Copilot licence (its text starts "To verify: this test reads" or "To verify: nothing to assess
+        yet"), is a gap in the assessment and is left out of the plan. An appendix lists every row by ID.
+
         When any row carries a Recommendation (the pack writes one from its version 0.6.0), the area tables
         get a fourth column with it as plain text, for the rows that need action, need review or were not
         assessed.
@@ -115,6 +120,10 @@
         # The pack reports a test that could not run as Investigate; for a reader that is "not assessed".
         if ($key -eq 'Investigate' -and $found -match '^To verify: this test could not run') { $key = 'Skipped' }
         $area = [string](& $read $entry 'Area')
+        $tag = [string](& $read $entry 'Tag')
+        # A review row is a gap in the assessment, not something to do in the tenant, when the pack could not
+        # judge the point: an export was missing, or there is no Copilot licence to assess yet.
+        $isGap = $key -eq 'Investigate' -and $found -match '^To verify: (this test reads|nothing to assess yet)'
         [pscustomobject]@{
             Id       = [string](& $read $entry 'Id')
             Title    = [string](& $read $entry 'Title')
@@ -122,6 +131,8 @@
             Severity = if ($severityRank.ContainsKey($severity)) { $severity } else { '' }
             Rank     = if ($severityRank.ContainsKey($severity)) { $severityRank[$severity] } else { 5 }
             Status   = $key
+            IsGap    = $isGap
+            How      = if ($tag -match '(^|;\s*)Manual(\s*;|$)') { 'By hand' } elseif ($tag -match '(^|;\s*)Evidence(\s*;|$)') { 'From an export' } else { 'Automatic' }
             Order    = $status[$key].Order
             Found    = $found
             Advice   = if ($key -in 'Passed', 'Information') { '' } else { & $plain ([string](& $read $entry 'Recommendation')) }
@@ -173,7 +184,7 @@
     $first = @($items | Where-Object { $_.Status -eq 'Failed' } | Sort-Object -Property Rank, Id)
     if ($first.Count -gt 0) {
         [void]$xml.Append((Get-MtWordParagraph -Text 'What needs action' -Style Heading1))
-        [void]$xml.Append((Get-MtWordParagraph -Text 'Highest severity first. The area sections that follow say what was found for each.'))
+        [void]$xml.Append((Get-MtWordParagraph -Text 'Highest severity first. The area sections that follow say what was found for each; the action plan after them lists what to do.'))
         $firstRows = [System.Collections.Generic.List[object]]::new()
         foreach ($item in $first) { $firstRows.Add(@((& $cell $item.Title), (& $cell $(if ($item.Severity) { $item.Severity } else { 'Not rated' })), (& $cell $item.Area))) }
         [void]$xml.Append((Get-MtWordTable -Header 'What was checked', 'Severity', 'Area' -Row $firstRows.ToArray() -Width 5060, 1300, 3000))
@@ -199,6 +210,42 @@
             [void]$xml.Append((Get-MtWordTable -Header 'What was checked', 'Status', 'What was found' -Row $rows.ToArray() -Width 2900, 1900, 4560))
         }
     }
+
+    # ---- Action plan: what to do in the tenant, then what a person has to look at. Gaps in the assessment
+    # itself (a missing export, no Copilot licence yet, a test that could not run) are not actions and are left out.
+    $toDo = @($items | Where-Object { $_.Status -eq 'Failed' } | Sort-Object -Property Rank, Id)
+    $toReview = @($items | Where-Object { $_.Status -eq 'Investigate' -and -not $_.IsGap } | Sort-Object -Property Rank, Id)
+    if (($toDo.Count + $toReview.Count) -gt 0) {
+        [void]$xml.Append((Get-MtWordParagraph -PageBreak))
+        [void]$xml.Append((Get-MtWordParagraph -Text 'Action plan' -Style Heading1))
+        [void]$xml.Append((Get-MtWordParagraph -Text 'The points that need action, highest severity first, then the points a person has to look at. A point that could not be assessed, or that waits for an exported report or a Copilot licence, is not listed here: its row in the area sections says what is missing.'))
+        $number = 0
+        $planRow = {
+            param($item, [int] $position)
+            $what = if ($item.Advice) { $item.Advice } else { 'See "What was found" for this point in its area section.' }
+            @((& $cell ([string]$position) -Size 19), (& $cell $item.Title -Size 19), (& $cell $what -Size 18), (& $cell $(if ($item.Severity) { $item.Severity } else { 'Not rated' }) -Size 19), (& $cell $item.Area -Size 18))
+        }
+        foreach ($group in @(@{ Title = 'To do'; Set = $toDo }, @{ Title = 'To review'; Set = $toReview })) {
+            if ($group.Set.Count -eq 0) { continue }
+            [void]$xml.Append((Get-MtWordParagraph -Text $group.Title -Style Heading2))
+            $planRows = [System.Collections.Generic.List[object]]::new()
+            foreach ($item in $group.Set) {
+                $number++
+                $planRows.Add((& $planRow $item $number))
+            }
+            [void]$xml.Append((Get-MtWordTable -Header 'No.', 'What was checked', 'What to do', 'Severity', 'Area' -Row $planRows.ToArray() -Width 560, 2100, 3900, 1000, 1800))
+        }
+    }
+
+    # ---- Appendix: every point of the assessment, in the pack's order.
+    [void]$xml.Append((Get-MtWordParagraph -PageBreak))
+    [void]$xml.Append((Get-MtWordParagraph -Text 'Appendix: every point checked' -Style Heading1))
+    [void]$xml.Append((Get-MtWordParagraph -Text 'All points of this run by their ID in the Copilot readiness pack, with how each is checked: automatically from the tenant''s settings, from a report exported from a Microsoft admin center, or by hand.'))
+    $referenceRows = [System.Collections.Generic.List[object]]::new()
+    foreach ($item in @($items | Sort-Object -Property Id)) {
+        $referenceRows.Add(@((& $cell $item.Id -Size 16), (& $cell $item.Title -Size 18), (& $cell $item.Area -Size 17), (& $cell $(if ($item.Severity) { $item.Severity } else { '' }) -Size 18), (& $cell $item.How -Size 18), (& $cell $status[$item.Status].Label -Size 18)))
+    }
+    [void]$xml.Append((Get-MtWordTable -Header 'ID', 'What was checked', 'Area', 'Severity', 'How', 'Status' -Row $referenceRows.ToArray() -Width 1850, 2410, 1700, 1050, 1050, 1300))
 
     [void]$xml.Append((Get-MtWordParagraph -Text 'About this assessment' -Style Heading1))
     if ($hasAdvice) { [void]$xml.Append((Get-MtWordParagraph -Text '"Recommendation" is the start of the pack''s remediation guidance for a point that needs action, needs review or was not assessed, as plain text. A point that meets the requirement has none.' -Bullet)) }

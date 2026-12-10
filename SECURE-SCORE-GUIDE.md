@@ -622,12 +622,21 @@ The document has a cover, the counts per area, the points that need action with 
 one table per area: what was checked, its status, and what was found. Status is worded for a reader who is not
 technical: Action needed, Needs review, Meets requirement, Not assessed, For information. A check the pack
 could not run (a service that was not connected, a missing licence) is shown as Not assessed with its reason, not as
-Needs review. `-CopilotResultsPath`
+Needs review.
+
+After the areas comes an **action plan**: the points that need action, highest severity first, then the points a
+person has to look at, each with what to do (the start of the pack's recommendation). A point that could not be
+assessed, or that waits for an exported report or a Copilot licence, is a gap in the assessment and is left out of
+the plan. An **appendix** lists every point by its ID in the pack, with how it is checked (automatic, from an
+export, by hand) and its status.
+
+`-CopilotResultsPath`
 can also be added to a command that writes the Secure Score documents; the Copilot document is then written to the
 same folder.
 
 *Verified with made-up rows in the shape the pack's run script writes: the document passes an Open XML schema check
-and renders in LibreOffice. Not yet verified: results of a real run of the pack.*
+and renders in LibreOffice. Built once from the results of a real run of the pack (54 points, a test tenant,
+2026-12-09): schema check passed. Not yet verified: opening it in Microsoft Word.*
 
 When the pack's rows carry a `Recommendation` (the pack writes one from its version 0.6.0), each area table gets a
 fourth column, "Recommendation": the start of the pack's remediation guidance as plain text, for every point that

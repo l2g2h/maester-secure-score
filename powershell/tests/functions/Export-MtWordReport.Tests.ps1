@@ -705,6 +705,41 @@
             $text | Should -Match 'https://learn\.microsoft\.com/Users/guide/page'
         }
 
+        It 'ends with an action plan that leaves out gaps in the assessment, and an appendix of every point' {
+            $row = { param($Id, $Title, $Severity, $Result, $Detail, $Tag, $Advice) [pscustomobject][ordered]@{ Id = $Id; Title = $Title; Area = 'Data security and governance'; Severity = $Severity; Result = $Result; ReasonCode = ''; ReasonDetail = ''; Detail = $Detail; Tag = $Tag; Recommendation = $Advice; Links = '' } }
+            $rows = @(
+                (& $row 'MP.COPILOT.4015' 'A DLP policy covers Copilot' 'Medium' 'Failed' 'No policy was found.' '' 'Create a DLP policy for the Copilot location.'),
+                (& $row 'MP.COPILOT.4021' 'The audit log is on' 'High' 'Failed' 'Audit is off.' '' 'Turn on auditing.'),
+                (& $row 'MP.COPILOT.5001' 'Someone holds the AI Administrator role' 'Low' 'Investigate' 'No one holds an active assignment.' '' 'Assign the role to a named person.'),
+                (& $row 'MP.COPILOT.4011' 'Labels are reviewed by the owner' 'Low' 'Investigate' 'To verify by hand. Ask the owner.' 'Manual' 'Review the label taxonomy.'),
+                (& $row 'MP.COPILOT.4001' 'Sites shared with everyone' 'High' 'Investigate' 'To verify: this test reads the site permissions report and did not find it.' 'Evidence' 'Export the report first.'),
+                (& $row 'MP.COPILOT.1001' 'Copilot licences are assigned' 'Medium' 'Investigate' 'To verify: nothing to assess yet, no Microsoft 365 Copilot licence.' '' 'Buy and assign licences first.'),
+                (& $row 'MP.COPILOT.4013' 'Restricted Content Discovery' 'Low' 'Investigate' 'To verify: this test could not run. Not connected to SharePoint Online.' '' 'Connect SharePoint first.'),
+                (& $row 'MP.COPILOT.4012' 'Sensitivity labels are published' 'Medium' 'Passed' 'Well done.' '' 'Nothing.')
+            )
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult -Rows $rows) -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+            $plan = $text.Substring($text.IndexOf('>Action plan<'), $text.IndexOf('>Appendix: every point checked<') - $text.IndexOf('>Action plan<'))
+            $appendix = $text.Substring($text.IndexOf('>Appendix: every point checked<'), $text.IndexOf('>About this assessment<') - $text.IndexOf('>Appendix: every point checked<'))
+
+            # To do: the failed rows, highest severity first. To review: what a person has to look at.
+            $plan.IndexOf('The audit log is on') | Should -BeLessThan $plan.IndexOf('A DLP policy covers Copilot')
+            $plan.IndexOf('>To do<') | Should -BeLessThan $plan.IndexOf('>To review<')
+            $plan.IndexOf('>To review<') | Should -BeLessThan $plan.IndexOf('Someone holds the AI Administrator role')
+            $plan | Should -Match 'Turn on auditing\.'
+            $plan | Should -Match 'Labels are reviewed by the owner'
+            # Gaps in the assessment are not actions.
+            $plan | Should -Not -Match 'Sites shared with everyone'
+            $plan | Should -Not -Match 'Copilot licences are assigned'
+            $plan | Should -Not -Match 'Restricted Content Discovery'
+            $plan | Should -Not -Match 'Sensitivity labels are published'
+
+            foreach ($id in 'MP.COPILOT.1001', 'MP.COPILOT.4001', 'MP.COPILOT.4011', 'MP.COPILOT.4012', 'MP.COPILOT.4013', 'MP.COPILOT.4015', 'MP.COPILOT.4021', 'MP.COPILOT.5001') { $appendix | Should -Match ([regex]::Escape($id)) }
+            $appendix | Should -Match '>By hand<'
+            $appendix | Should -Match '>From an export<'
+            $appendix | Should -Match '>Automatic<'
+        }
+
         It 'adds a recommendation column when the pack rows carry one, and none for a point that passed' {
             $row = { param($Id, $Title, $Result, $Advice) [pscustomobject][ordered]@{ Id = $Id; Title = $Title; Area = 'Identity and access'; Severity = 'High'; Result = $Result; ReasonCode = ''; ReasonDetail = ''; Detail = 'Something was found.'; Tag = ''; Recommendation = $Advice; Links = '- [Guidance](https://example.com/guide)' } }
             $rows = @(
@@ -728,7 +763,9 @@
         It 'uses plain status words and puts what needs action first inside an area' {
             $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult) -OutputFolder $script:Folder
             $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
-            $identity = $text.Substring($text.LastIndexOf('>Identity and access</w:t>'))
+            # The area sections end where the action plan starts; the area's own heading is the last mention before it.
+            $areas = $text.Substring(0, $text.IndexOf('>Action plan<'))
+            $identity = $areas.Substring($areas.LastIndexOf('>Identity and access</w:t>'))
 
             $text | Should -Match 'Action needed'
             $text | Should -Match 'Needs review'
