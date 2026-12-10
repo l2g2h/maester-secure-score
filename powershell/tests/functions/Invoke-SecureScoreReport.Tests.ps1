@@ -9,7 +9,9 @@
         $script:TelemetryBefore = $env:MAESTER_DISABLE_TELEMETRY
         $env:MAESTER_DISABLE_TELEMETRY = '1'
 
-        $global:MtRunScriptGraphCalls = [System.Collections.Generic.List[string]]::new()
+        # The stand-in writes each address it is asked for to this file (a global function cannot see the test's variables).
+        $script:CallsBefore = $env:MT_RUN_SCRIPT_GRAPH_CALLS
+        $env:MT_RUN_SCRIPT_GRAPH_CALLS = Join-Path $script:Root 'graph-calls.txt'
         function global:Get-MgContext {
             [pscustomobject]@{
                 Scopes = @('SecurityEvents.Read.All', 'Directory.Read.All'); Account = 'assessment@contoso.onmicrosoft.com'
@@ -21,7 +23,7 @@
         function global:Invoke-MgGraphRequest {
             [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', '', Justification = 'Stand-in with the parameters callers pass.')]
             param($Method, $Uri, $Headers, $OutputType, $Body, $ContentType)
-            $global:MtRunScriptGraphCalls.Add("$Uri")
+            Add-Content -LiteralPath $env:MT_RUN_SCRIPT_GRAPH_CALLS -Value "$Uri"
             $context = 'https://graph.microsoft.com/v1.0/$metadata#stand-in'
             if ("$Uri" -match 'security/secureScoreControlProfiles') {
                 return [pscustomobject]@{ '@odata.context' = $context; value = @(
@@ -58,19 +60,20 @@
         } finally {
             Pop-Location
         }
+        $script:GraphCalls = @(Get-Content -LiteralPath $env:MT_RUN_SCRIPT_GRAPH_CALLS -ErrorAction SilentlyContinue)
         $script:RunFolder = Get-ChildItem -Path (Join-Path $script:Root 'Output') -Directory | Select-Object -First 1
     }
 
     AfterAll {
         Remove-Item -Path Function:\Get-MgContext, Function:\Get-MgEnvironment, Function:\Invoke-Item, Function:\Invoke-MgGraphRequest -ErrorAction SilentlyContinue
-        Remove-Variable -Name MtRunScriptGraphCalls -Scope Global -ErrorAction SilentlyContinue
+        $env:MT_RUN_SCRIPT_GRAPH_CALLS = $script:CallsBefore
         $env:MAESTER_DISABLE_TELEMETRY = $script:TelemetryBefore
         Remove-Item -Path $script:Root -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     It 'reads Secure Score through Microsoft Graph and nothing else' {
-        ($global:MtRunScriptGraphCalls | Where-Object { $_ -match 'security/secureScores' }) | Should -Not -BeNullOrEmpty
-        ($global:MtRunScriptGraphCalls | Where-Object { $_ -match 'security/secureScoreControlProfiles' }) | Should -Not -BeNullOrEmpty
+        ($script:GraphCalls | Where-Object { $_ -match 'security/secureScores' }) | Should -Not -BeNullOrEmpty
+        ($script:GraphCalls | Where-Object { $_ -match 'security/secureScoreControlProfiles' }) | Should -Not -BeNullOrEmpty
     }
 
     It 'writes one dated run folder with the results file and the HTML report' {
