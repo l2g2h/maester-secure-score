@@ -140,7 +140,7 @@ function readSecureScore(raw: Raw | null | undefined): SecureScore | null {
   const categories = list(raw.Categories).map((c): ScoreCategory => {
     const cMax = num(c.MaxScore)
     const cScore = num(c.CurrentScore) ?? 0
-    return { name: String(c.Category), score: cScore, max: cMax, percent: num(c.Percentage) ?? (cMax ? round((cScore / cMax) * 100) : null), peer: peerByCategory.get(String(c.Category)) ?? null }
+    return { name: String(c.Category), score: cScore, max: cMax, percent: cMax ? round((cScore / cMax) * 100) : num(c.Percentage), peer: peerByCategory.get(String(c.Category)) ?? null }
   })
 
   const trend = list(raw.Trend)

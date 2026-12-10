@@ -208,7 +208,10 @@
                 , $rows.ToArray()
             }
             $both = @($nowChecks.Keys | Where-Object { $beforeChecks.ContainsKey($_) }).Count
-            [void]$xml.Append((Get-MtWordParagraph -Text "$both checks ran in both runs. $($fixed.Count) that did not pass before pass now; $($broken.Count) that passed before do not pass now. A check that was skipped in either run is not compared."))
+            $fixedText = if ($fixed.Count -eq 1) { '1 check that did not pass before passes now' } else { "$($fixed.Count) checks that did not pass before pass now" }
+            $brokenText = if ($broken.Count -eq 1) { '1 check that passed before does not pass now' } else { "$($broken.Count) checks that passed before do not pass now" }
+            $bothText = if ($both -eq 1) { '1 check ran in both runs' } else { "$both checks ran in both runs" }
+            [void]$xml.Append((Get-MtWordParagraph -Text "$bothText. $fixedText; $brokenText. A check that was skipped in either run is not compared."))
             [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text "Pass now: $($fixed.Count)" -Bold) -KeepNext))
             if ($fixed.Count -gt 0) { [void]$xml.Append((Get-MtWordTable -Header 'ID', 'Check', 'Severity', 'Before', 'Now' -Row (& $checkRows $fixed) -Width 2000, 7260, 1500, 1600, 1600)) }
             [void]$xml.Append((Get-MtWordParagraph -Text ''))
