@@ -740,6 +740,27 @@
             $appendix | Should -Match '>Automatic<'
         }
 
+        It 'prints the remediation steps of the Maester test a row points to, in the action plan' {
+            $row = { param($Id, $Title, $Advice) [pscustomobject][ordered]@{ Id = $Id; Title = $Title; Area = 'Data security and governance'; Severity = 'High'; Result = 'Failed'; ReasonCode = ''; ReasonDetail = ''; Detail = 'Something was found.'; Tag = ''; Recommendation = $Advice; Links = '' } }
+            $rows = @(
+                (& $row 'MP.COPILOT.4021' 'The unified audit log is on' "Turn on auditing in the Microsoft Purview portal. See the remediation steps of Maester's test MT.1172."),
+                (& $row 'MP.COPILOT.4099' 'A made-up point' "Do the thing. See the remediation steps of Maester's test MT.0000."),
+                (& $row 'MP.COPILOT.4098' 'Another made-up point' 'Do the other thing.')
+            )
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult -Rows $rows) -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+            $plan = $text.Substring($text.IndexOf('>Action plan<'), $text.IndexOf('>Appendix: every point checked<') - $text.IndexOf('>Action plan<'))
+
+            # MT.1172's guide ships with the module: its steps are printed, and the pointer to them is gone.
+            $plan | Should -Match 'Turn on auditing in the Microsoft Purview portal\.'
+            $plan | Should -Match 'Steps, from Maester&apos;s test MT\.1172:|Steps, from Maester''s test MT\.1172:'
+            $plan | Should -Match 'Set-AdminAuditLogConfig -UnifiedAuditLogIngestionEnabled'
+            $plan | Should -Not -Match 'See the remediation steps of Maester.{1,6}s test MT\.1172'
+            # A test with no guide keeps the pack's own sentence.
+            $plan | Should -Match 'See the remediation steps of Maester.{1,6}s test MT\.0000'
+            $plan | Should -Match 'Do the other thing\.'
+        }
+
         It 'adds a recommendation column when the pack rows carry one, and none for a point that passed' {
             $row = { param($Id, $Title, $Result, $Advice) [pscustomobject][ordered]@{ Id = $Id; Title = $Title; Area = 'Identity and access'; Severity = 'High'; Result = $Result; ReasonCode = ''; ReasonDetail = ''; Detail = 'Something was found.'; Tag = ''; Recommendation = $Advice; Links = '- [Guidance](https://example.com/guide)' } }
             $rows = @(
