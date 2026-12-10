@@ -97,7 +97,8 @@
         $t = ($t -split "`n" | Where-Object { $_ -notmatch '^\s*\|' }) -join ' '
         $t = $t -replace '!\[[^\]]*\]\([^)]*\)', '' -replace '\[([^\]]+)\]\([^)]*\)', '$1'
         $t = $t -replace '[*_`#>]', '' -replace '\s+', ' '
-        $t = $t.Trim()
+        # A folder on the PC the assessment ran from says nothing to the reader and names its user.
+        $t = (Hide-MtWordLocalPath -Text $t).Trim()
         if ($t.Length -gt $Limit) { $t = $t.Substring(0, $Limit).TrimEnd() + '...' }
         $t
     }
