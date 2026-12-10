@@ -174,6 +174,9 @@
             if (-not $test) { continue }
             $id = [string](& $read $test 'Id'); $result = [string](& $read $test 'Result')
             if (-not $id -or $result -in '', 'NotRun', 'Skipped', 'Error') { continue }
+            # A pack's test that could not run says so in the first words of its result; it is not compared either.
+            $package = & $read $test 'Package'
+            if ($package -and (& $read $package 'Id') -and $result -eq 'Investigate' -and ([string](& $read (& $read $test 'ResultDetail') 'TestResult')) -match '^\W*(To verify: )?this test could not run') { continue }
             if ($id -eq 'MT.1264' -or $id -like 'MT.1264.*' -or [string](& $read $test 'ParentId') -eq 'MT.1264') { continue }
             $table[$id] = $test
         }

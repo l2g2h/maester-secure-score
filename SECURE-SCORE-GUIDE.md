@@ -542,7 +542,10 @@ Things to know when you hand them over:
 - A check that ended in an error is shown as **Not assessed**, in a list of its own at the end of "Maester findings"
   with the reason, and counted in a "Not assessed" column. It could not read the setting, most often because the
   sign-in account is not allowed to (a read-only assessment account sees a few of these), so it is not a finding
-  and it is left out of "Changes since". Running again with an account that may read the setting assesses it.
+  and it is left out of "Changes since". Running again with an account that may read the setting assesses it. A
+  check of an installed pack that reports it could not run (the Copilot readiness and Configuration Manager
+  migration packs do so as "Investigate" with a text that starts "this test could not run") is listed the same way,
+  with the pack's own reason.
 - The "Maester findings" document is written only when the run included checks besides the Secure Score check, so
   not after `-ScoreOnly`. When it is written, the executive summary also gets a short "Maester findings" section:
   the counts per benchmark and the failed checks of the highest severity.
@@ -675,7 +678,8 @@ How the pack and this fork meet otherwise:
 - The pack's run script runs the pack's tests on their own. Its results are not in a Maester results file, so the
   other documents and the HTML report do not include them.
 - When a pack is installed into Maester and runs as part of `Invoke-Maester`, its failed checks and checks to
-  investigate appear in "Maester findings" under the pack's name. That route is not yet verified with this pack.
+  investigate appear in "Maester findings" under the pack's name. Checked with both of this author's packs installed
+  from their source and run with nothing connected (141 checks, schema check passed); not yet with a tenant.
 
 ## 11. What has been verified
 

@@ -880,6 +880,29 @@
             }
         }
 
+        It 'lists a pack check that reported it could not run as not assessed, with the pack''s own reason' {
+            $pack = [pscustomobject]@{ Id = 'contoso.readiness'; Name = 'Contoso readiness pack' }
+            $result = Get-FakeResultWithChecks
+            $result.Tests = @($result.Tests) + @(
+                (Get-FakeCheck -Id 'MP.CNT.1' -Title 'Sites shared with everyone' -Suite 'CNT.Readiness' -Severity 'High' -Result 'Investigate' -Found '**To verify: this test could not run.** Not connected to SharePoint Online.' -Package $pack),
+                (Get-FakeCheck -Id 'MP.CNT.2' -Title 'Site backup task is enabled' -Suite 'CNT.Readiness' -Severity 'High' -Result 'Investigate' -Found "This test could not run, so it says nothing about the site yet. No results file at 'C:\Users\adele\runs\results.json'." -Package $pack),
+                (Get-FakeCheck -Id 'MP.CNT.3' -Title 'Guests are reviewed' -Suite 'CNT.Readiness' -Severity 'Low' -Result 'Investigate' -Found 'To look into. 12 guests have not signed in.' -Package $pack)
+            )
+            $files = $result | Export-MtWordReport -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path ($files | Where-Object Name -Match 'findings').FullName -Part 'word/document.xml'
+            $list = $text.Substring($text.LastIndexOf('>Not assessed<'))
+            $before = $text.Substring(0, $text.LastIndexOf('>Not assessed<'))
+
+            $list | Should -Match 'Sites shared with everyone'
+            $list | Should -Match 'Not connected to SharePoint Online'
+            $list | Should -Match 'Site backup task is enabled'
+            $list | Should -Not -Match 'adele'
+            # What a person has to judge stays a finding.
+            $before | Should -Match 'Guests are reviewed'
+            $list | Should -Not -Match 'Guests are reviewed'
+            $text | Should -Match '2 could not be assessed and are listed under'
+        }
+
         It 'lists them as not assessed with the reason, not as findings' {
             $files = Get-FakeResultWithErrors | Export-MtWordReport -OutputFolder $script:Folder
             $text = Get-DocxPart -Path ($files | Where-Object Name -Match 'findings').FullName -Part 'word/document.xml'
