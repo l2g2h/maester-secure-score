@@ -105,6 +105,17 @@ const round = (n: number, digits = 1) => Math.round(n * 10 ** digits) / 10 ** di
 const list = (value: unknown): Raw[] => (Array.isArray(value) ? value.filter((v) => v && typeof v === "object") : value && typeof value === "object" ? [value as Raw] : [])
 
 /** The product a Secure Score service belongs to, by the name a reader knows. */
+/**
+ * The row ID the Secure Score check (MT.1264) gives a control. Most control names are valid as they are
+ * (AdminMFAV2 gives MT.1264.AdminMFAV2). Maester allows only letters, digits, dots, underscores and dashes in an
+ * instance ID, starting with a letter or digit, up to 128 characters, so the check cleans any other name the same
+ * way: "_Turn on audit (EXO)" becomes "Turn-on-audit--EXO-". Two names that end up the same get -2, -3 in the
+ * check; that case is not followed here, and such an action simply has no link to a row.
+ */
+function secureScoreInstanceId(controlName: string): string {
+  return controlName.replace(/[^A-Za-z0-9._-]/g, "-").replace(/^[^A-Za-z0-9]+/, "").slice(0, 128)
+}
+
 export function scoreProduct(service: unknown): string {
   const key = String(service ?? "").trim()
   if (!key) return "Other"
@@ -155,7 +166,7 @@ function readSecureScore(raw: Raw | null | undefined): SecureScore | null {
     const gap = aMax === null ? 0 : Math.max(0, aMax - aScore)
     const s = String(a.Status)
     return {
-      id: String(a.Id), rowId: `MT.1264.${a.Id}`, title: String(a.Title || a.Id), product: scoreProduct(a.Service),
+      id: String(a.Id), rowId: `MT.1264.${secureScoreInstanceId(String(a.Id))}`, title: String(a.Title || a.Id), product: scoreProduct(a.Service),
       status: s === "Completed" || s === "Partial" ? s : "ToAddress", score: aScore, max: aMax, gap: round(gap, 2), gain: max > 0 ? round((gap / max) * 100) : 0,
       userImpact: String(a.UserImpact || ""),
     }
