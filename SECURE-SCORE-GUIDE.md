@@ -156,6 +156,49 @@ or updates it, runs the full assessment with a log, and opens the output folder.
   macOS, install Git from [git-scm.com](https://git-scm.com/downloads) first.
 - **A new window for every run.** The sign-in libraries of the different services clash when one window is reused.
 
+### Running it in a client's tenant
+
+What leaves the PC during a run, and how to turn each part off:
+
+| What | Where it goes | How to turn it off |
+|---|---|---|
+| Maester's usage telemetry | `api.maester.dev` and PostHog, run by the Maester project | `-DisableTelemetry`, or `$env:MAESTER_DISABLE_TELEMETRY = '1'` for every Maester command in the window (that also covers `Install-MtPack`). The script prints "Usage telemetry: off" in step 4 |
+| Maester's check for a newer version | PowerShell Gallery; it asks for the latest version number and sends nothing about the tenant | Not switched off by this script. `Invoke-Maester` has `-SkipVersionCheck` for a run by hand |
+| Module installs | PowerShell Gallery | Install the modules beforehand and add `-SkipInstall` |
+| PowerShell's own telemetry | Microsoft | Set `POWERSHELL_TELEMETRY_OPTOUT` to `1` before PowerShell starts ([about_Telemetry](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_telemetry)); setting it inside an open window is too late |
+| Azure PowerShell's data collection | Microsoft | `Disable-AzDataCollection`, once per user on the PC ([Disable-AzDataCollection](https://learn.microsoft.com/powershell/module/az.accounts/disable-azdatacollection)) |
+| The reads themselves | The client's own tenant, through Microsoft's services | This is the assessment |
+
+Not looked into: whether the Exchange Online, Teams and PnP PowerShell modules send usage data of their own.
+
+The results stay on the PC that ran it, in the run's `Output` folder. They hold the client's tenant name, tenant ID,
+user names and settings: keep them out of any repository.
+
+**Which account.** The run only reads. Two ways to sign in:
+
+- **A Global Administrator** (or an account that activates the role for the run). Simplest, and every check can
+  read its setting, so nothing is "Not assessed". At the first Microsoft Graph sign-in the consent page for
+  "Microsoft Graph Command Line Tools" appears: leave "Consent on behalf of your organization" unticked, so the
+  permissions are granted for that one account and not for everyone in the tenant. Afterwards the grant can be
+  taken away again (section 5 has the click path).
+- **A read-only assessment account** (Global Reader plus the reader roles the services need). Nothing with write
+  access is used, which is what most clients prefer; a Global Administrator approves the permissions once for
+  that account (section 5), and a few checks that need more than reader rights are listed as "Not assessed".
+
+Either way: a new PowerShell 7 window, the same account at every sign-in prompt, and roles from Privileged
+Identity Management activated before the window is opened.
+
+```powershell
+# In a new PowerShell 7 window. Signs in to every service except SharePoint Online, which needs a PnP PowerShell
+# app registration in the client's own tenant (-SharePointClientId).
+$env:MAESTER_DISABLE_TELEMETRY = '1'
+& "$HOME\M365Tools\repos\maester-secure-score\Invoke-SecureScoreReport.ps1" -DisableTelemetry -PreparedFor 'Fabrikam'
+```
+
+*The table is from the code of this fork and Microsoft's documentation; the Global Administrator route has not
+been run against a tenant from this fork (the verified full runs used a read-only account and, earlier, an
+administrator account for Microsoft Graph only).*
+
 **Suggested folders.** Nothing depends on these names; they keep clones and client results apart, and give each
 tool a PowerShell window of its own, started in its `runs` folder.
 
