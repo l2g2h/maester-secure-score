@@ -515,6 +515,9 @@ Things to know when you hand them over:
   say which plan a particular action needs.
 - Links to Microsoft's portals are written without the tenant ID.
 - Secure Score covers the settings Microsoft scores. It is not a complete security assessment.
+- A folder path under a user profile in a check's result (for example `C:\Users\<name>\...\Evidence`) is shortened
+  to its last part (`...\Evidence`) in "Maester findings" and "Copilot readiness", so a document does not show the
+  user name or folder layout of the PC the assessment was run from. The results files keep the full text.
 - A check that ended in an error is shown as **Not assessed**, in a list of its own at the end of "Maester findings"
   with the reason, and counted in a "Not assessed" column. It could not read the setting, most often because the
   sign-in account is not allowed to (a read-only assessment account sees a few of these), so it is not a finding

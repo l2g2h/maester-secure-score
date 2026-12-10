@@ -688,6 +688,23 @@
             $text | Should -Match 'Microsoft Graph is not connected'
         }
 
+        It 'shortens a folder path under a user profile, so the document does not name the PC it was run from' {
+            $row = { param($Id, $Detail) [pscustomobject][ordered]@{ Id = $Id; Title = "Check $Id"; Area = 'Adoption and operating model'; Severity = 'Low'; Result = 'Investigate'; ReasonCode = ''; ReasonDetail = ''; Detail = $Detail; Tag = '' } }
+            $rows = @(
+                (& $row 'MP.COPILOT.6001' 'To verify: this test reads an export. The evidence folder does not exist: C:\Users\adele.vance\M365 Tools\runs\copilot\contoso\Evidence 1. Export it.'),
+                (& $row 'MP.COPILOT.6002' 'Looked in /home/adele/runs/copilot/Evidence and in /Users/megan/Evidence; see https://learn.microsoft.com/Users/guide/page for the steps.')
+            )
+            $file = Export-MtWordReport -CopilotResultsPath (Save-FakeCopilotResult -Rows $rows) -OutputFolder $script:Folder
+            $text = Get-DocxPart -Path $file.FullName -Part 'word/document.xml'
+
+            $text | Should -Not -Match 'adele'
+            $text | Should -Not -Match 'megan'
+            $text | Should -Not -Match 'M365 Tools'
+            $text | Should -Match 'does not exist: \.\.\.\\Evidence 1\. Export it'
+            $text | Should -Match 'Looked in \.\.\./Evidence and in \.\.\./Evidence'
+            $text | Should -Match 'https://learn\.microsoft\.com/Users/guide/page'
+        }
+
         It 'adds a recommendation column when the pack rows carry one, and none for a point that passed' {
             $row = { param($Id, $Title, $Result, $Advice) [pscustomobject][ordered]@{ Id = $Id; Title = $Title; Area = 'Identity and access'; Severity = 'High'; Result = $Result; ReasonCode = ''; ReasonDetail = ''; Detail = 'Something was found.'; Tag = ''; Recommendation = $Advice; Links = '- [Guidance](https://example.com/guide)' } }
             $rows = @(

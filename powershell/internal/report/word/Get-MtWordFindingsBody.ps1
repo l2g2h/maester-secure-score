@@ -112,7 +112,7 @@
         $t = ($t -split "`n" | Where-Object { $_ -notmatch '^\s*\|' }) -join ' '
         $t = $t -replace '!\[[^\]]*\]\([^)]*\)', '' -replace '\[([^\]]+)\]\([^)]*\)', '$1'
         $t = $t -replace '[*_`#>]', '' -replace '\s+', ' '
-        $t = $t.Trim()
+        $t = (Hide-MtWordLocalPath -Text $t).Trim()
         if ($t.Length -gt $Limit) { $t = $t.Substring(0, $Limit).TrimEnd() + '...' }
         $t
     }
