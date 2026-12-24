@@ -17,7 +17,7 @@
                         owner, a date and notes; per product area a count-based estimate and a pointer to
                         Microsoft's licensing description.
 
-        Grouping by product area, the status colours and the project names are this report's convention. The
+        Grouping by product area, the status colors and the project names are this report's convention. The
         figures, the action titles, the ratings and the remediation texts are Microsoft's.
 
     .PARAMETER SecureScore
@@ -279,7 +279,7 @@
                 [void]$xml.Append((Get-MtWordParagraph -Text 'Secure Score groups its actions into categories. The table compares your share of the available points in each category with the average for organizations of a similar size.'))
                 [void]$xml.Append((Get-MtWordTable -Header 'Category', 'Your points', 'Your score', 'Similar size', 'Difference' -Row $categoryRows.ToArray() -Width 2300, 2000, 1700, 1900, 1460))
                 [void]$xml.Append((& $note "The per-category averages come from Microsoft's Secure Score data. Microsoft publishes them with the score but does not describe them in its reference documentation, so treat them as indicative."))
-                [void]$xml.Append((& $note "Green: at or ahead of similar organizations. Yellow: within 10 points behind. Red: more than 10 points behind. These colours are this report's convention, not a Microsoft rating."))
+                [void]$xml.Append((& $note "Green: at or ahead of similar organizations. Yellow: within 10 points behind. Red: more than 10 points behind. These colors are this report's convention, not a Microsoft rating."))
             } else {
                 # Microsoft gave no averages per category for this run: show the tenant's own figures only.
                 [void]$xml.Append((Get-MtWordParagraph -Text 'Secure Score groups its actions into categories. The table shows your share of the available points in each. Microsoft gave no averages for similar organizations with this score, so there is no comparison.'))
@@ -374,7 +374,7 @@
 
             $costs = @($area.Open | Group-Object -Property { & $stated $_.Action.ImplementationCost } | Sort-Object -Property Count -Descending | ForEach-Object { "$($_.Count) rated $($_.Name.ToLowerInvariant())" })
             [void]$xml.Append((Get-MtWordParagraph -Runs ((Get-MtWordRun -Text 'Estimate: ' -Bold) + (Get-MtWordRun -Text "$($area.Open.Count) open actions. Microsoft's implementation cost: $($costs -join ', ')."))))
-            [void]$xml.Append((Get-MtWordParagraph -Runs ((Get-MtWordRun -Text 'Licence: ' -Bold) + (Get-MtWordRun -Text "these actions are for $($area.Product). Some may need a plan the tenant does not hold. Check before planning: ") + (Get-MtWordLink -Url $area.LicenseReference -Text "Microsoft's licensing description" -Relationship $Relationship))))
+            [void]$xml.Append((Get-MtWordParagraph -Runs ((Get-MtWordRun -Text 'License: ' -Bold) + (Get-MtWordRun -Text "these actions are for $($area.Product). Some may need a plan the tenant does not hold. Check before planning: ") + (Get-MtWordLink -Url $area.LicenseReference -Text "Microsoft's licensing description" -Relationship $Relationship))))
 
             foreach ($item in $area.Open) {
                 $action = $item.Action
