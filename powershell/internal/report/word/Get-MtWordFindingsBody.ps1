@@ -217,33 +217,22 @@
             foreach ($row in $top) { $topRows.Add(@((& $cell $row.Title), (& $severityCell $row), (& $cell (& $display $row.Group)))) }
             [void]$xml.Append((Get-MtWordTable -Header 'Check', 'Severity', 'Benchmark' -Row $topRows.ToArray() -Width 5460, 1500, 2400))
         }
-        [void]$xml.Append((Get-MtWordParagraph -Text 'The "Maester findings" document lists every failed check and every check to investigate. Severity is the rating each check carries in Maester. A skipped check could not run, usually because a service was not connected or a licence is absent. A check that is not assessed could not read the setting, usually because the sign-in account is not allowed to; it says nothing about the setting.' -Style Note))
+        [void]$xml.Append((Get-MtWordParagraph -Text 'The "Maester findings" document lists every failed check and every check to investigate. Severity is the rating each check carries in Maester. A skipped check could not run, usually because a service was not connected or a license is absent. A check that is not assessed could not read the setting, usually because the sign-in account is not allowed to; it says nothing about the setting.' -Style Note))
         return $xml.ToString()
     }
 
     # ---- Cover
-    if ($CoverImageSize -and $CoverImageSize.Width -gt 0 -and $CoverImageSize.Height -gt 0) {
-        $cx = [long]($CoverImageWidthInches * 914400)
-        $cy = [long]($cx * $CoverImageSize.Height / $CoverImageSize.Width)
-        $a = 'http://schemas.openxmlformats.org/drawingml/2006/main'
-        $pic = 'http://schemas.openxmlformats.org/drawingml/2006/picture'
-        [void]$xml.Append("<w:p><w:pPr><w:spacing w:after=`"300`"/><w:jc w:val=`"center`"/></w:pPr><w:r><w:drawing><wp:inline distT=`"0`" distB=`"0`" distL=`"0`" distR=`"0`"><wp:extent cx=`"$cx`" cy=`"$cy`"/><wp:docPr id=`"1`" name=`"Cover picture`" descr=`"Cover picture`"/><a:graphic xmlns:a=`"$a`"><a:graphicData uri=`"$pic`"><pic:pic xmlns:pic=`"$pic`"><pic:nvPicPr><pic:cNvPr id=`"1`" name=`"Cover picture`"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=`"rIdCover`"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=`"0`" y=`"0`"/><a:ext cx=`"$cx`" cy=`"$cy`"/></a:xfrm><a:prstGeom prst=`"rect`"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>")
-    }
-    [void]$xml.Append((Get-MtWordParagraph -Text 'Maester findings' -Style Title))
-    [void]$xml.Append((Get-MtWordParagraph -Text 'Failed checks and checks to investigate' -Style Subtitle))
-    $prepared = if ($PreparedBy -and $PreparedFor) { "Prepared by $PreparedBy for $PreparedFor" } elseif ($PreparedBy) { "Prepared by $PreparedBy" } elseif ($PreparedFor) { "Prepared for $PreparedFor" } else { '' }
-    if ($prepared) { [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text $prepared -Size 24))) }
     $executed = & $read $MaesterResults 'ExecutedAt'
     $runDate = if ($executed -is [datetime]) { $executed.ToUniversalTime().ToString('yyyy-MM-dd') } elseif ([string]$executed -match '^\d{4}-\d{2}-\d{2}') { ([string]$executed).Substring(0, 10) } else { '' }
-    if ($runDate) { [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text "Maester run of $runDate" -Size 22 -Color '595959'))) }
-    [void]$xml.Append((Get-MtWordParagraph -PageBreak))
+    $coverNote = if ($runDate) { "Maester run of $runDate" } else { '' }
+    [void]$xml.Append((Get-MtWordCover -Title 'Maester findings' -Subtitle 'Failed checks and checks to investigate' -PreparedBy $PreparedBy -PreparedFor $PreparedFor -Note $coverNote -CoverImageSize $CoverImageSize -CoverImageWidthInches $CoverImageWidthInches))
 
     # ---- At a glance
     [void]$xml.Append((Get-MtWordParagraph -Text 'At a glance' -Style Heading1))
     [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text $headline -Size 24)))
     [void]$xml.Append((Get-MtWordParagraph -Text 'Maester checks the settings of the tenant against its own checks and against the published benchmarks it carries. The table counts the checks of each benchmark by result.'))
     [void]$xml.Append((Get-MtWordTable -Header 'Benchmark', 'Failed', 'Investigate', 'Passed', 'Skipped', 'Not assessed' -Row $summaryRows.ToArray() -Width 5960, 1600, 1600, 1600, 1600, 1600))
-    [void]$xml.Append((Get-MtWordParagraph -Text 'Failed: the setting does not meet the check. Investigate: the check found something a person has to judge. Skipped: the check could not run, usually because a service was not connected or a licence is absent. Not assessed: the check could not read the setting, usually because the sign-in account is not allowed to; it says nothing about the setting. Checks that were not part of this run are not counted.' -Style Note))
+    [void]$xml.Append((Get-MtWordParagraph -Text 'Failed: the setting does not meet the check. Investigate: the check found something a person has to judge. Skipped: the check could not run, usually because a service was not connected or a license is absent. Not assessed: the check could not read the setting, usually because the sign-in account is not allowed to; it says nothing about the setting. Checks that were not part of this run are not counted.' -Style Note))
     [void]$xml.Append((Get-MtWordParagraph -Text 'The Microsoft Secure Score actions are not in this document; the Secure Score documents cover them.' -Style Note))
     if ($overlapNote) { [void]$xml.Append((Get-MtWordParagraph -Text $overlapNote -Style Note)) }
 

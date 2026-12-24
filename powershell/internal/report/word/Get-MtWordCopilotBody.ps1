@@ -13,7 +13,7 @@
 
         An action plan follows the areas: the rows that need action, then the rows a person has to look at,
         each with what to do. A row that could not be assessed, or that waits for an exported report or a
-        Copilot licence (its text starts "To verify: this test reads" or "To verify: nothing to assess
+        Copilot license (its text starts "To verify: this test reads" or "To verify: nothing to assess
         yet"), is a gap in the assessment and is left out of the plan. An appendix lists every row by ID.
 
         When any row carries a Recommendation (the pack writes one from its version 0.6.0), the area tables
@@ -24,7 +24,7 @@
         review", Passed is "Meets requirement", Skipped is "Not assessed", Error is "Could not run". A row
         tagged Information is shown as "For information". An Investigate row whose text starts "To verify:
         this test could not run" (the pack's wording for a service that was not connected or a missing
-        licence) is shown as "Not assessed", with its reason.
+        license) is shown as "Not assessed", with its reason.
 
     .PARAMETER Row
         The rows of the pack's results file.
@@ -84,7 +84,7 @@
 
     $areaOrder = @('Licensing and prerequisites', 'Identity and access', 'Device, app, and network readiness', 'Data security and governance', 'Copilot administration and agents', 'Adoption and operating model')
     $severityRank = @{ Critical = 0; High = 1; Medium = 2; Low = 3; Info = 4 }
-    # Status: the word a reader sees, the dot's colour, and the order rows are listed in.
+    # Status: the word a reader sees, the dot's color, and the order rows are listed in.
     $status = @{
         Failed      = @{ Label = 'Action needed'; Color = 'C00000'; Order = 0 }
         Investigate = @{ Label = 'Needs review'; Color = 'C55A11'; Order = 1 }
@@ -122,7 +122,7 @@
         $area = [string](& $read $entry 'Area')
         $tag = [string](& $read $entry 'Tag')
         # A review row is a gap in the assessment, not something to do in the tenant, when the pack could not
-        # judge the point: an export was missing, or there is no Copilot licence to assess yet.
+        # judge the point: an export was missing, or there is no Copilot license to assess yet.
         $isGap = $key -eq 'Investigate' -and $found -match '^To verify: (this test reads|nothing to assess yet)'
         [pscustomobject]@{
             Id       = [string](& $read $entry 'Id')
@@ -155,19 +155,8 @@
     $xml = [System.Text.StringBuilder]::new()
 
     # ---- Cover
-    if ($CoverImageSize -and $CoverImageSize.Width -gt 0 -and $CoverImageSize.Height -gt 0) {
-        $cx = [long]($CoverImageWidthInches * 914400)
-        $cy = [long]($cx * $CoverImageSize.Height / $CoverImageSize.Width)
-        $a = 'http://schemas.openxmlformats.org/drawingml/2006/main'
-        $pic = 'http://schemas.openxmlformats.org/drawingml/2006/picture'
-        [void]$xml.Append("<w:p><w:pPr><w:spacing w:after=`"300`"/><w:jc w:val=`"center`"/></w:pPr><w:r><w:drawing><wp:inline distT=`"0`" distB=`"0`" distL=`"0`" distR=`"0`"><wp:extent cx=`"$cx`" cy=`"$cy`"/><wp:docPr id=`"1`" name=`"Cover picture`" descr=`"Cover picture`"/><a:graphic xmlns:a=`"$a`"><a:graphicData uri=`"$pic`"><pic:pic xmlns:pic=`"$pic`"><pic:nvPicPr><pic:cNvPr id=`"1`" name=`"Cover picture`"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=`"rIdCover`"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=`"0`" y=`"0`"/><a:ext cx=`"$cx`" cy=`"$cy`"/></a:xfrm><a:prstGeom prst=`"rect`"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>")
-    }
-    [void]$xml.Append((Get-MtWordParagraph -Text 'Microsoft 365 Copilot readiness' -Style Title))
-    [void]$xml.Append((Get-MtWordParagraph -Text 'Assessment results' -Style Subtitle))
-    $prepared = if ($PreparedBy -and $PreparedFor) { "Prepared by $PreparedBy for $PreparedFor" } elseif ($PreparedBy) { "Prepared by $PreparedBy" } elseif ($PreparedFor) { "Prepared for $PreparedFor" } else { '' }
-    if ($prepared) { [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text $prepared -Size 24))) }
-    if ($RunDate) { [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text "Assessment run of $RunDate" -Size 22 -Color '595959'))) }
-    [void]$xml.Append((Get-MtWordParagraph -PageBreak))
+    $coverNote = if ($RunDate) { "Assessment run of $RunDate" } else { '' }
+    [void]$xml.Append((Get-MtWordCover -Title 'Microsoft 365 Copilot readiness' -Subtitle 'Assessment results' -PreparedBy $PreparedBy -PreparedFor $PreparedFor -Note $coverNote -CoverImageSize $CoverImageSize -CoverImageWidthInches $CoverImageWidthInches))
 
     # ---- At a glance
     $action = & $count $items 'Failed'; $review = & $count $items 'Investigate'; $meets = & $count $items 'Passed'; $notAssessed = & $count $items 'Skipped'
@@ -213,13 +202,13 @@
     }
 
     # ---- Action plan: what to do in the tenant, then what a person has to look at. Gaps in the assessment
-    # itself (a missing export, no Copilot licence yet, a test that could not run) are not actions and are left out.
+    # itself (a missing export, no Copilot license yet, a test that could not run) are not actions and are left out.
     $toDo = @($items | Where-Object { $_.Status -eq 'Failed' } | Sort-Object -Property Rank, Id)
     $toReview = @($items | Where-Object { $_.Status -eq 'Investigate' -and -not $_.IsGap } | Sort-Object -Property Rank, Id)
     if (($toDo.Count + $toReview.Count) -gt 0) {
         [void]$xml.Append((Get-MtWordParagraph -PageBreak))
         [void]$xml.Append((Get-MtWordParagraph -Text 'Action plan' -Style Heading1))
-        [void]$xml.Append((Get-MtWordParagraph -Text 'The points that need action, highest severity first, then the points a person has to look at. A point that could not be assessed, or that waits for an exported report or a Copilot licence, is not listed here: its row in the area sections says what is missing.'))
+        [void]$xml.Append((Get-MtWordParagraph -Text 'The points that need action, highest severity first, then the points a person has to look at. A point that could not be assessed, or that waits for an exported report or a Copilot license, is not listed here: its row in the area sections says what is missing.'))
         $number = 0
         $planRow = {
             param($item, [int] $position)
