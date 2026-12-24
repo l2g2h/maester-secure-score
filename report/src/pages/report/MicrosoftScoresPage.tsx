@@ -59,7 +59,7 @@ export default function MicrosoftScoresPage() {
           <section className="mt-sec">
             <div className="mt-sechead"><h2 className="mt-h2">By category, against similar-size organizations</h2></div>
             <div className="mt-card mt-pad"><ScoreCategories score={score} /></div>
-            <p className="mt-note">The marker is the similar-size average. Green: at or ahead. Amber: within 10 points behind. Red: further behind. The colours are this report's, not a Microsoft rating. Microsoft publishes the per-category averages with the score but does not describe them in its reference, so treat them as indicative.</p>
+            <p className="mt-note">The marker is the similar-size average. Green: at or ahead. Amber: within 10 points behind. Red: further behind. The colors are this report's, not a Microsoft rating. Microsoft publishes the per-category averages with the score but does not describe them in its reference, so treat them as indicative.</p>
           </section>
 
           <section className="mt-sec">

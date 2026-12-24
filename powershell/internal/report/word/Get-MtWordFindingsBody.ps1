@@ -217,7 +217,7 @@
             foreach ($row in $top) { $topRows.Add(@((& $cell $row.Title), (& $severityCell $row), (& $cell (& $display $row.Group)))) }
             [void]$xml.Append((Get-MtWordTable -Header 'Check', 'Severity', 'Benchmark' -Row $topRows.ToArray() -Width 5460, 1500, 2400))
         }
-        [void]$xml.Append((Get-MtWordParagraph -Text 'The "Maester findings" document lists every failed check and every check to investigate. Severity is the rating each check carries in Maester. A skipped check could not run, usually because a service was not connected or a licence is absent. A check that is not assessed could not read the setting, usually because the sign-in account is not allowed to; it says nothing about the setting.' -Style Note))
+        [void]$xml.Append((Get-MtWordParagraph -Text 'The "Maester findings" document lists every failed check and every check to investigate. Severity is the rating each check carries in Maester. A skipped check could not run, usually because a service was not connected or a license is absent. A check that is not assessed could not read the setting, usually because the sign-in account is not allowed to; it says nothing about the setting.' -Style Note))
         return $xml.ToString()
     }
 
@@ -243,7 +243,7 @@
     [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text $headline -Size 24)))
     [void]$xml.Append((Get-MtWordParagraph -Text 'Maester checks the settings of the tenant against its own checks and against the published benchmarks it carries. The table counts the checks of each benchmark by result.'))
     [void]$xml.Append((Get-MtWordTable -Header 'Benchmark', 'Failed', 'Investigate', 'Passed', 'Skipped', 'Not assessed' -Row $summaryRows.ToArray() -Width 5960, 1600, 1600, 1600, 1600, 1600))
-    [void]$xml.Append((Get-MtWordParagraph -Text 'Failed: the setting does not meet the check. Investigate: the check found something a person has to judge. Skipped: the check could not run, usually because a service was not connected or a licence is absent. Not assessed: the check could not read the setting, usually because the sign-in account is not allowed to; it says nothing about the setting. Checks that were not part of this run are not counted.' -Style Note))
+    [void]$xml.Append((Get-MtWordParagraph -Text 'Failed: the setting does not meet the check. Investigate: the check found something a person has to judge. Skipped: the check could not run, usually because a service was not connected or a license is absent. Not assessed: the check could not read the setting, usually because the sign-in account is not allowed to; it says nothing about the setting. Checks that were not part of this run are not counted.' -Style Note))
     [void]$xml.Append((Get-MtWordParagraph -Text 'The Microsoft Secure Score actions are not in this document; the Secure Score documents cover them.' -Style Note))
     if ($overlapNote) { [void]$xml.Append((Get-MtWordParagraph -Text $overlapNote -Style Note)) }
 
