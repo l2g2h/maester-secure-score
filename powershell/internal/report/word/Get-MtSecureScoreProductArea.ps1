@@ -5,7 +5,7 @@
 
     .DESCRIPTION
         Microsoft assigns every improvement action to a service, with a short name such as MDO or AzureAD.
-        The Word report groups the actions by product area, with a name a reader recognises, and points to
+        The Word report groups the actions by product area, with a name a reader recognizes, and points to
         Microsoft's description of what each product's plans include. The grouping and the area names are
         this report's convention; the service name is Microsoft's.
 

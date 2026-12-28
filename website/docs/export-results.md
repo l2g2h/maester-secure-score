@@ -73,7 +73,7 @@ gained or lost points, and the checks that pass now or no longer pass. Results o
 Export-MtWordReport -Path ./run-march/TestResults.json -PreviousPath ./run-january/TestResults.json
 ```
 
-The name on the cover, a cover picture and the heading colour come from a branding file, from parameters, or both;
+The name on the cover, a cover picture and the heading color come from a branding file, from parameters, or both;
 a parameter wins over the file:
 
 ```powershell
@@ -90,7 +90,7 @@ Export-MtWordReport -Path ./results.json -BrandingFile ~/maester-branding.json -
 ```
 
 Links to Microsoft's portals are written without the tenant ID. Grouping the actions by product area, the status
-colours and the project names are the report's convention; the figures, titles, ratings and remediation texts are
+colors and the project names are the report's convention; the figures, titles, ratings and remediation texts are
 Microsoft's.
 
 ## Flattening results

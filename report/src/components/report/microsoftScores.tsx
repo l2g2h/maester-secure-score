@@ -242,7 +242,7 @@ export function MicrosoftScoresSection() {
             <div className="mt-card mt-pad mt-sec">
               <div className="mt-sechead"><h3 className="mt-h2" style={{ fontSize: 15 }}>By category, against similar-size organizations</h3></div>
               <ScoreCategories score={score} />
-              <p className="mt-note">Green: at or ahead. Amber: within 10 points behind. Red: further behind. The colours are this report's, not a Microsoft rating.</p>
+              <p className="mt-note">Green: at or ahead. Amber: within 10 points behind. Red: further behind. The colors are this report's, not a Microsoft rating.</p>
             </div>
           </div>
           {score.open.length > 0 && (

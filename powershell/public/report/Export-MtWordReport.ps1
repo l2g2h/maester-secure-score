@@ -36,7 +36,7 @@
         The run must have included the score: add "MicrosoftScores": [ "SecureScore" ] to GlobalSettings in
         maester-config.json and sign in with SecurityEvents.Read.All before Invoke-Maester.
 
-        The name on the cover, the cover picture and the heading colour come from a branding file, from the
+        The name on the cover, the cover picture and the heading color come from a branding file, from the
         parameters, or both; a parameter wins over the file. With neither, the cover has no picture and no
         name. The branding file is JSON:
 
@@ -92,7 +92,7 @@
         results of a Maester run, to write only that document.
 
     .PARAMETER AccentColor
-        Colour of the title and the headings as six hexadecimal digits, for example 1F3864. Overrides the
+        Color of the title and the headings as six hexadecimal digits, for example 1F3864. Overrides the
         branding file.
 
     .EXAMPLE

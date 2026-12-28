@@ -41,7 +41,7 @@ git -C $repo checkout main; git -C $repo pull
 # Also the Azure secure score and the Defender for Endpoint scores (HTML report only; not yet run against a tenant).
 & "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -IncludeAzureScore -IncludeDefenderScore
 
-# With your name, cover picture and colour, for a named client.
+# With your name, cover picture and color, for a named client.
 & "$repo\Invoke-SecureScoreReport.ps1" -DisableTelemetry -BrandingFile "$HOME\M365Tools\branding\branding.json" -PreparedFor 'Fabrikam'
 
 # A second run from the same folder compares itself with the run before it: the technical action list
@@ -178,8 +178,8 @@ user names and settings: keep them out of any repository.
 
 - **A Global Administrator** (or an account that activates the role for the run). Simplest, and every check can
   read its setting, so nothing is "Not assessed". At the first Microsoft Graph sign-in the consent page for
-  "Microsoft Graph Command Line Tools" appears: leave "Consent on behalf of your organization" unticked, so the
-  permissions are granted for that one account and not for everyone in the tenant. Afterwards the grant can be
+  "Microsoft Graph Command Line Tools" appears: leave "Consent on behalf of your organization" cleared, so the
+  permissions are granted for that one account and not for everyone in the tenant. Afterward the grant can be
   taken away again (section 5 has the click path).
 - **A read-only assessment account** (Global Reader plus the reader roles the services need). Nothing with write
   access is used, which is what most clients prefer; a Global Administrator approves the permissions once for
@@ -214,7 +214,7 @@ M365Tools\
 | Option | What it does |
 |---|---|
 | `-ScoreOnly` | Runs only the Secure Score check and signs in asking for `SecurityEvents.Read.All` alone. Fast, and the fewest permissions. Leave it out to run all of Maester's tests. |
-| `-BrandingFile`, `-PreparedBy`, `-PreparedFor` | Your name, cover picture and colour, as in [section 7](#7-write-the-word-documents) |
+| `-BrandingFile`, `-PreparedBy`, `-PreparedFor` | Your name, cover picture and color, as in [section 7](#7-write-the-word-documents) |
 | `-Audience` | Which documents to write: `Executive`, `Technical`, `Implementation`, `Findings` |
 | `-OutputRoot` | The folder that gets a new sub-folder for each run. By default `Output` under the folder you run from |
 | `-ConfigPath` | A `maester-config.json` to use for the run. By default the one in the folder you run from, when there is one. Secure Score is turned on for the run whatever the file says |
@@ -537,7 +537,7 @@ Secure Score check, a fourth: "Maester findings". To write only some, name them:
 Export-MtWordReport -Path ./results.json -Audience Executive, Technical
 ```
 
-**Your name, picture and colour.** Put them in a branding file kept on your own computer, outside any repository:
+**Your name, picture and color.** Put them in a branding file kept on your own computer, outside any repository:
 
 ```json
 {
@@ -573,9 +573,9 @@ Word.*
 Things to know when you hand them over:
 
 - The figures, action titles, ratings and remediation texts are Microsoft's. Grouping the actions by product area,
-  the status colours and the project names are this report's own convention.
+  the status colors and the project names are this report's own convention.
 - The estimate in the implementation plan counts Microsoft's implementation-cost ratings. It is not a number of hours.
-- The licence line names the product an area belongs to and links to Microsoft's licensing description. It does not
+- The license line names the product an area belongs to and links to Microsoft's licensing description. It does not
   say which plan a particular action needs.
 - Links to Microsoft's portals are written without the tenant ID.
 - Secure Score covers the settings Microsoft scores. It is not a complete security assessment.
@@ -655,8 +655,8 @@ changes them before merging, this fork's copies will differ until they are refre
 | MT.1267, MT.1268 | Device compliance and security baseline status | Microsoft Intune |
 | MT.1269, MT.1270 | Device security recommendations and exploitable software | Microsoft Defender XDR with Defender for Endpoint data |
 
-Each check's own guide, in `tests/maester/<service>/Test.<ID>.md`, says exactly what it reads and which licence and
-permission it needs; take the "Needs" column above as a pointer to it. A tenant without the licence gets a skipped
+Each check's own guide, in `tests/maester/<service>/Test.<ID>.md`, says exactly what it reads and which license and
+permission it needs; take the "Needs" column above as a pointer to it. A tenant without the license gets a skipped
 result with the reason, not a failure.
 
 ## 10. The Copilot readiness pack
@@ -693,14 +693,14 @@ Export-MtWordReport -CopilotResultsPath .\Output\<date-time>\results.json -Prepa
 The document has a cover, the counts per area, the points that need action with the highest severity first, and
 one table per area: what was checked, its status, and what was found. Status is worded for a reader who is not
 technical: Action needed, Needs review, Meets requirement, Not assessed, For information. A check the pack
-could not run (a service that was not connected, a missing licence) is shown as Not assessed with its reason, not as
+could not run (a service that was not connected, a missing license) is shown as Not assessed with its reason, not as
 Needs review.
 
 After the areas comes an **action plan**: the points that need action, highest severity first, then the points a
 person has to look at, each with what to do (the start of the pack's recommendation). Where the pack points to a
 Maester test ("See the remediation steps of Maester's test MT.1172") and that test's guide has a "Remediation
 action" section, the plan prints those steps instead of the pointer. A point that could not be
-assessed, or that waits for an exported report or a Copilot licence, is a gap in the assessment and is left out of
+assessed, or that waits for an exported report or a Copilot license, is a gap in the assessment and is left out of
 the plan. An **appendix** lists every point by its ID in the pack, with how it is checked (automatic, from an
 export, by hand) and its status.
 

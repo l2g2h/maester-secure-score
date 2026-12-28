@@ -251,7 +251,7 @@
             (Get-DocxPart -Path $file.FullName -Part 'word/document.xml') | Should -Not -Match 'rIdCover'
         }
 
-        It 'reads the name and the colour from the branding file' {
+        It 'reads the name and the color from the branding file' {
             $brandingPath = Join-Path $script:Folder 'branding.json'
             '{ "PreparedBy": "Fixture Consulting", "AccentColor": "aa0000" }' | Set-Content -Path $brandingPath
 
@@ -652,7 +652,7 @@
                 $row = { param($Id, $Title, $Area, $Severity, $Result, $Detail = '', $Tag = '', $Reason = '') [pscustomobject][ordered]@{ Id = $Id; Title = $Title; Area = $Area; Severity = $Severity; Result = $Result; ReasonCode = ''; ReasonDetail = $Reason; Detail = $Detail; Tag = $Tag } }
                 if (-not $PSBoundParameters.ContainsKey('Rows')) {
                     $Rows = @(
-                        (& $row 'MP.COPILOT.1001' 'Copilot licences are assigned' 'Licensing and prerequisites' 'Medium' 'Skipped' '' '' 'The tenant has no Copilot subscription.'),
+                        (& $row 'MP.COPILOT.1001' 'Copilot licenses are assigned' 'Licensing and prerequisites' 'Medium' 'Skipped' '' '' 'The tenant has no Copilot subscription.'),
                         (& $row 'MP.COPILOT.2003' 'Legacy authentication is blocked' 'Identity and access' 'High' 'Passed' 'A policy blocks it.'),
                         (& $row 'MP.COPILOT.2007' 'Administrators use PIM' 'Identity and access' 'High' 'Failed' 'Four administrators hold the role permanently.'),
                         (& $row 'MP.COPILOT.2001' 'MFA is required for <all> users & guests' 'Identity and access' 'Critical' 'Failed' "No policy requires **MFA**.`n`n| Policy | State |`n|---|---|`n| Alpha | off |`n`nSee [guidance](https://example.com/x?tid=$script:FakeTenantId)."),
@@ -713,7 +713,7 @@
                 (& $row 'MP.COPILOT.5001' 'Someone holds the AI Administrator role' 'Low' 'Investigate' 'No one holds an active assignment.' '' 'Assign the role to a named person.'),
                 (& $row 'MP.COPILOT.4011' 'Labels are reviewed by the owner' 'Low' 'Investigate' 'To verify by hand. Ask the owner.' 'Manual' 'Review the label taxonomy.'),
                 (& $row 'MP.COPILOT.4001' 'Sites shared with everyone' 'High' 'Investigate' 'To verify: this test reads the site permissions report and did not find it.' 'Evidence' 'Export the report first.'),
-                (& $row 'MP.COPILOT.1001' 'Copilot licences are assigned' 'Medium' 'Investigate' 'To verify: nothing to assess yet, no Microsoft 365 Copilot licence.' '' 'Buy and assign licences first.'),
+                (& $row 'MP.COPILOT.1001' 'Copilot licenses are assigned' 'Medium' 'Investigate' 'To verify: nothing to assess yet, no Microsoft 365 Copilot license.' '' 'Buy and assign licenses first.'),
                 (& $row 'MP.COPILOT.4013' 'Restricted Content Discovery' 'Low' 'Investigate' 'To verify: this test could not run. Not connected to SharePoint Online.' '' 'Connect SharePoint first.'),
                 (& $row 'MP.COPILOT.4012' 'Sensitivity labels are published' 'Medium' 'Passed' 'Well done.' '' 'Nothing.')
             )
@@ -730,7 +730,7 @@
             $plan | Should -Match 'Labels are reviewed by the owner'
             # Gaps in the assessment are not actions.
             $plan | Should -Not -Match 'Sites shared with everyone'
-            $plan | Should -Not -Match 'Copilot licences are assigned'
+            $plan | Should -Not -Match 'Copilot licenses are assigned'
             $plan | Should -Not -Match 'Restricted Content Discovery'
             $plan | Should -Not -Match 'Sensitivity labels are published'
 
