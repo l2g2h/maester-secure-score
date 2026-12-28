@@ -235,40 +235,16 @@
         }
 
         # Branding: the file first, then the parameters over it.
-        $branding = $null
-        $brandingFolder = $null
-        if ($BrandingFile) {
-            if (-not (Test-Path -LiteralPath $BrandingFile -PathType Leaf)) { throw "The branding file was not found: $BrandingFile" }
-            $brandingPath = (Resolve-Path -LiteralPath $BrandingFile).ProviderPath
-            $brandingFolder = Split-Path -Path $brandingPath -Parent
-            $branding = Get-Content -LiteralPath $brandingPath -Raw | ConvertFrom-Json
+        $brandingArguments = @{}
+        foreach ($name in 'BrandingFile', 'PreparedBy', 'CoverImage', 'AccentColor') {
+            if ($PSBoundParameters.ContainsKey($name)) { $brandingArguments[$name] = $PSBoundParameters[$name] }
         }
-        if (-not $PSBoundParameters.ContainsKey('PreparedBy')) { $PreparedBy = [string](& $read $branding 'PreparedBy') }
-        if (-not $PSBoundParameters.ContainsKey('AccentColor')) { $AccentColor = [string](& $read $branding 'AccentColor') }
-        if ($AccentColor -notmatch '^[0-9A-Fa-f]{6}$') { $AccentColor = '1F3864' }
-        $imageWidth = 6.5
-        $configuredWidth = & $read $branding 'CoverImageWidthInches'
-        if ($configuredWidth -and [double]$configuredWidth -gt 0 -and [double]$configuredWidth -le 9) { $imageWidth = [double]$configuredWidth }
-
-        $imagePath = $null
-        if ($PSBoundParameters.ContainsKey('CoverImage')) {
-            $imagePath = $CoverImage
-        } elseif (& $read $branding 'CoverImage') {
-            $imagePath = [string]$branding.CoverImage
-            if (-not [System.IO.Path]::IsPathRooted($imagePath)) { $imagePath = Join-Path -Path $brandingFolder -ChildPath $imagePath }
-        }
-        $imageBytes = $null
-        $imageSize = $null
-        if ($imagePath) {
-            if (-not (Test-Path -LiteralPath $imagePath -PathType Leaf)) { throw "The cover picture was not found: $imagePath" }
-            $imageBytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $imagePath).ProviderPath)
-            $imageSize = Get-MtWordImageSize -Bytes $imageBytes
-            if ($imageSize.Width -le 0) {
-                Write-Warning "The cover picture is not a PNG or JPEG and is left out: $imagePath"
-                $imageBytes = $null
-                $imageSize = $null
-            }
-        }
+        $brand = Get-MtWordBranding @brandingArguments
+        $PreparedBy = $brand.PreparedBy
+        $AccentColor = $brand.AccentColor
+        $imageBytes = $brand.CoverImageBytes
+        $imageSize = $brand.CoverImageSize
+        $imageWidth = $brand.CoverImageWidthInches
 
         if (-not $PSBoundParameters.ContainsKey('PreparedFor')) {
             $tenantName = [string](& $read $MaesterResults 'TenantName')

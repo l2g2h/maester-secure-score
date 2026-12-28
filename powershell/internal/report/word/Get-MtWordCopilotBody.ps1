@@ -155,19 +155,8 @@
     $xml = [System.Text.StringBuilder]::new()
 
     # ---- Cover
-    if ($CoverImageSize -and $CoverImageSize.Width -gt 0 -and $CoverImageSize.Height -gt 0) {
-        $cx = [long]($CoverImageWidthInches * 914400)
-        $cy = [long]($cx * $CoverImageSize.Height / $CoverImageSize.Width)
-        $a = 'http://schemas.openxmlformats.org/drawingml/2006/main'
-        $pic = 'http://schemas.openxmlformats.org/drawingml/2006/picture'
-        [void]$xml.Append("<w:p><w:pPr><w:spacing w:after=`"300`"/><w:jc w:val=`"center`"/></w:pPr><w:r><w:drawing><wp:inline distT=`"0`" distB=`"0`" distL=`"0`" distR=`"0`"><wp:extent cx=`"$cx`" cy=`"$cy`"/><wp:docPr id=`"1`" name=`"Cover picture`" descr=`"Cover picture`"/><a:graphic xmlns:a=`"$a`"><a:graphicData uri=`"$pic`"><pic:pic xmlns:pic=`"$pic`"><pic:nvPicPr><pic:cNvPr id=`"1`" name=`"Cover picture`"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=`"rIdCover`"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=`"0`" y=`"0`"/><a:ext cx=`"$cx`" cy=`"$cy`"/></a:xfrm><a:prstGeom prst=`"rect`"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>")
-    }
-    [void]$xml.Append((Get-MtWordParagraph -Text 'Microsoft 365 Copilot readiness' -Style Title))
-    [void]$xml.Append((Get-MtWordParagraph -Text 'Assessment results' -Style Subtitle))
-    $prepared = if ($PreparedBy -and $PreparedFor) { "Prepared by $PreparedBy for $PreparedFor" } elseif ($PreparedBy) { "Prepared by $PreparedBy" } elseif ($PreparedFor) { "Prepared for $PreparedFor" } else { '' }
-    if ($prepared) { [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text $prepared -Size 24))) }
-    if ($RunDate) { [void]$xml.Append((Get-MtWordParagraph -Runs (Get-MtWordRun -Text "Assessment run of $RunDate" -Size 22 -Color '595959'))) }
-    [void]$xml.Append((Get-MtWordParagraph -PageBreak))
+    $coverNote = if ($RunDate) { "Assessment run of $RunDate" } else { '' }
+    [void]$xml.Append((Get-MtWordCover -Title 'Microsoft 365 Copilot readiness' -Subtitle 'Assessment results' -PreparedBy $PreparedBy -PreparedFor $PreparedFor -Note $coverNote -CoverImageSize $CoverImageSize -CoverImageWidthInches $CoverImageWidthInches))
 
     # ---- At a glance
     $action = & $count $items 'Failed'; $review = & $count $items 'Investigate'; $meets = & $count $items 'Passed'; $notAssessed = & $count $items 'Skipped'
